@@ -213,8 +213,9 @@ function applyLayers() {
   fill('grid', () => { map.getSource('grid').setData(fc(grid)); map.getSource('gridNames').setData(fc(gridNames)); });
   for (const k in LAYERS) for (const l of LAYERS[k]) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on(k) ? 'visible' : 'none');
 }
+const territoryOn = () => { const b = $('[data-layer=territory]'); if (!b.checked) { b.checked = true; applyLayers(); } }; // off at first; turned on by whatever needs it
 function setTilt() {
-  const up = on('tilt');
+  const up = on('tilt'); if (up) territoryOn();
   if (map.getLayer('terr-3d')) map.removeLayer('terr-3d');
   LAYERS.territory = up ? ['terr-3d', 'terr-line'] : ['terr-fill', 'terr-line'];
   for (const l of ['terr-fill', 'terr-line']) map.setLayoutProperty(l, 'visibility', 'none');
@@ -446,12 +447,12 @@ function drawRise(f, c, pts) {
   const near = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W; return pts.reduce((a, b) => Math.abs(X(b[0]) - x) < Math.abs(X(a[0]) - x) ? b : a); };
   svg.onpointermove = e => { const p = near(e), x = X(p[0]); cross.removeAttribute('hidden'); cross.firstElementChild.setAttribute('x1', x); cross.firstElementChild.setAttribute('x2', x); cross.lastElementChild.setAttribute('cx', x); cross.lastElementChild.setAttribute('cy', Y(p[1])); $('#readout').textContent = `${yearName(p[0])}: ${p[1]} known worlds`; };
   svg.onpointerleave = () => { cross.setAttribute('hidden', ''); $('#readout').textContent = idle; };
-  svg.onclick = e => { play(false); showTerr(c); setYear(near(e)[0]); listHeld(f, c, S.y); };
+  svg.onclick = e => { play(false); territoryOn(); showTerr(c); setYear(near(e)[0]); listHeld(f, c, S.y); };
   listHeld(f, c, f[c].some(([a, b]) => a <= S.y && S.y <= b) ? S.y : top[0]);
 }
 function listHeld(f, c, y) {
   const box = $('#held'); if (!box) return; const own = G.ents.filter(e => e.c === c && e.x != null && T.holds(e, y) === f.id).sort((a, b) => b.v - a.v);
-  box.innerHTML = block(`Worlds in ${yearName(y)}`, own.length ? `<p>${own.slice(0, 40).map(e => `<button class="ref" data-point="${pointOf.get(e.t).i}">${esc(e.n)}</button>`).join(', ')}${own.length > 40 ? `, and ${own.length - 40} more places` : ''}</p>${y !== S.y ? `<button data-year="${y}">Show ${yearName(y)} on the map</button>` : ''}` : '<p>No known worlds that year.</p>');
+  box.innerHTML = block(`Worlds in ${yearName(y)}`, own.length ? `<p>${own.slice(0, 40).map(e => `<button class="ref" data-point="${pointOf.get(e.t).i}">${esc(e.n)}</button>`).join(', ')}${own.length > 40 ? `, and ${own.length - 40} more places` : ''}</p>${y !== S.y ? `<button data-year="${y}" data-terr>Show ${yearName(y)} on the map</button>` : ''}` : '<p>No known worlds that year.</p>');
 }
 function showTerr(c) { if (terrCont() === c) return; if (S.m === 'B') S.tc = c; else { S.m = 'B'; S.tc = c; } applyMode(); }
 function openPowers() {
@@ -529,7 +530,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!e.target.closest('#searchbox') && !b?.dataset.search) $('#results').hidden = true; if (!b) return; const d = b.dataset;
   if (d.hit) openHit(hits[d.hit]); else if (d.point) select(P[d.point]); else if (d.route) openRoute(G.routes[d.route]); else if (d.battle) openBattle(G.battles[d.battle]);
   else if (d.search) searchFor(d.search); else if (d.archive) openArchive(d.archive, b.closest('#archive')); else if ('close' in d) closePanel();
-  else if (d.faction) openFaction(d.faction); else if (d.ftab) openFaction(d.fid, d.ftab); else if ('powers' in d) openPowers(); else if (d.year) { play(false); setYear(+d.year); }
+  else if (d.faction) openFaction(d.faction); else if (d.ftab) openFaction(d.fid, d.ftab); else if ('powers' in d) openPowers(); else if (d.year) { if ('terr' in d) territoryOn(); play(false); setYear(+d.year); }
   else if (d.tab) select(pointOf.get(S.sel), d.tab, true); else if (d.m) { S.m = d.m; applyMode(); say('mode', { mode: S.m }); setYear(S.y); if (!$('#results').hidden) showHits(); }
   else if ('swap' in d) { S.tc = S.tc === 'C' ? 'L' : 'C'; applyMode(); setYear(S.y); }
   else if (d.era) { const x = ERAS[d.era]; play(false); if (x.m) { S.tc = x.m; if (S.m !== 'B' && S.m !== x.m) S.m = 'B'; applyMode(); } setYear(x.y); }
