@@ -42,10 +42,12 @@ const featuresOf = id => { try { return map()?.getSource(id)?.serialize().data.f
 const small = () => innerWidth <= 900;
 const COLOR = { C: '#62c8ff', L: '#ffb347', B: '#8df0a8', battle: '#ff5a4d', holo: '#7fd4ff', lock: '#ffe81f' };
 
-/* ---------- starlines: one WebGL canvas for the opening and for jumps ---------- */
-const stars = (() => {
-  const cv = $('#warp'), N = 620, STRETCH = 380, EXIT = 280, TAIL = 320;
-  let gl = null, lines, tunnel, buf, quad, raf = 0, t0 = 0, last = 0, travel = 0, hold = 1150, state = 'off', focus = [.5, .5], quality = 1, slow = [], onExit = null, onClear = null, dead = false;
+/* ---------- starlines, for the opening and for jumps ----------
+   Self-contained on purpose: the opening runs a copy of this function in a worker, where it keeps moving
+   while the map is being built and the page itself is busy. view() gives { w, h, dpr }. */
+function starlines(cv, view) {
+  const N = 620, STRETCH = 380, EXIT = 280, TAIL = 320;
+  let gl = null, lines, tunnel, buf, quad, raf = 0, t0 = 0, last = 0, travel = 0, hold = 1150, state = 'off', focus = [.5, .5], quality = 1, slow = [], onClear = null, dead = false, taken = false;
   const NOISE = 128;
   function program(vs, fs) {
     const p = gl.createProgram();
@@ -59,7 +61,7 @@ const stars = (() => {
     if (gl || dead) return !dead;
     try {
       gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
-      if (!gl) { dead = true; return false; } cv.dataset.fx = '1'; // from here on the built-in 2D effect can no longer use this canvas
+      if (!gl) { dead = true; return false; } taken = true; // from here on the built-in 2D effect can no longer use this canvas
       lines = program(`precision highp float; attribute vec4 a; attribute vec2 c; uniform vec2 size, focus; uniform float travel, len, px; varying vec2 v; varying float near, tint;
         void main() {
           float z = fract(a.z - travel) + .04, far = z + len, R = length(size) * .5; vec2 d = vec2(cos(a.x), sin(a.x));
@@ -104,7 +106,7 @@ const stars = (() => {
     } catch (e) { console.warn('Starlines:', e); dead = true; gl = null; return false; }
   }
   function size() { // about 1.3 million pixels at most, less if this machine was slow last time
-    const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, Math.sqrt(1.3e6 / (w * h))) * quality; cv.width = Math.max(1, w * k | 0); cv.height = Math.max(1, h * k | 0);
+    const { w, h, dpr } = view(), k = Math.min(dpr || 1, Math.sqrt(1.3e6 / (w * h))) * quality; cv.width = Math.max(1, w * k | 0); cv.height = Math.max(1, h * k | 0);
   }
   const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
   function look(t) { // everything visible is a function of the time since the jump began
@@ -118,18 +120,18 @@ const stars = (() => {
     const w = cv.width, h = cv.height, f = [w * focus[0], h * (1 - focus[1])]; gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
     const use = (prog, b) => { gl.useProgram(prog.p); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16); gl.uniform2f(prog.u.size, w, h); gl.uniform2f(prog.u.focus, f[0], f[1]); };
     if (l.tun > .002) { use(tunnel, quad); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(tunnel.u.time, travel * .55); gl.uniform1f(tunnel.u.amount, l.tun); gl.uniform1f(tunnel.u.flash, l.flash); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-    use(lines, buf); gl.blendFunc(gl.ONE, gl.ONE); gl.uniform1f(lines.u.travel, travel); gl.uniform1f(lines.u.len, l.len); gl.uniform1f(lines.u.alpha, l.alpha); gl.uniform1f(lines.u.px, Math.max(1, w / innerWidth) * 1.15); gl.drawArrays(gl.TRIANGLES, 0, N * 6);
+    use(lines, buf); gl.blendFunc(gl.ONE, gl.ONE); gl.uniform1f(lines.u.travel, travel); gl.uniform1f(lines.u.len, l.len); gl.uniform1f(lines.u.alpha, l.alpha); gl.uniform1f(lines.u.px, Math.max(1, w / view().w) * 1.15); gl.drawArrays(gl.TRIANGLES, 0, N * 6);
   }
   function step(now) {
     raf = 0; if (state === 'off' || !gl) return;
     const dt = Math.min(50, now - last), t = Math.max(0, now - t0); if (state === 'jump' && t > 60) slow.push(now - last); last = now;
     const l = look(t); travel += l.speed * dt / 1000; draw(l);
-    if (state !== 'drift' && t >= hold) { onExit?.(); onExit = null; onClear?.(); onClear = null; }
+    if (state !== 'drift' && t >= hold) { onClear?.(); onClear = null; }
     if (state !== 'drift' && t > hold + EXIT + TAIL) return stop();
     raf = requestAnimationFrame(step);
   }
   function stop() {
-    cancelAnimationFrame(raf); raf = 0; if (state === 'off') return; state = 'off'; onExit = null; if (gl) gl.clear(gl.COLOR_BUFFER_BIT); onClear?.(); onClear = null;
+    cancelAnimationFrame(raf); raf = 0; if (state === 'off') return; state = 'off'; if (gl) gl.clear(gl.COLOR_BUFFER_BIT); onClear?.(); onClear = null;
     if (slow.length > 20) { const m = slow.sort((a, b) => a - b)[slow.length >> 1]; if (m > 24) quality = Math.max(.45, quality * .75); } slow = [];
   }
   function begin(kind, at, holdMs) { size(); focus = at; hold = holdMs; state = kind; t0 = last = performance.now(); if (!raf) raf = requestAnimationFrame(step); }
@@ -137,9 +139,10 @@ const stars = (() => {
     init, stop, get busy() { return state !== 'off'; },
     clear(f) { if (state === 'off') f(); else onClear = f; }, // runs f when the tunnel opens, whatever the frame rate
     drift() { if (!init()) return false; begin('drift', [.5, .5], 0); draw(look(0)); return true; },
-    open(done) { if (state !== 'drift') return false; state = 'open'; hold = 800; t0 = last = performance.now(); onExit = done; return true; },
+    open() { if (state !== 'drift') return; state = 'open'; hold = Infinity; t0 = last = performance.now(); }, // stays in the tunnel until exit()
+    exit() { if (state === 'open') hold = Math.max(performance.now() - t0, STRETCH); else stop(); },
     jump(at) { // true if the starlines are taken care of
-      if (!init()) return dead && cv.dataset.fx === '1'; const now = performance.now();
+      if (!init()) return taken; const now = performance.now();
       if (state === 'jump' && now - t0 < hold) { focus = at; if (now - t0 > STRETCH) t0 = now - STRETCH - 1; return true; } // already in hyperspace: stay there
       begin('jump', at, 1150); return true;
     },
@@ -147,7 +150,19 @@ const stars = (() => {
     /* For testing: draws one moment of a jump and keeps it there until stop(). */
     peek(t, at = [.5, .5]) { if (!init()) return; cancelAnimationFrame(raf); raf = 0; size(); focus = at; hold = 1150; state = 'jump'; travel = t / 700; draw(look(t)); }
   };
-})();
+}
+const viewNow = () => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }), stars = starlines($('#warp'), viewNow);
+function openingStars(wait) { // { exit, end }: in a worker where possible, otherwise on the page
+  const cv = document.createElement('canvas'); cv.className = 'fx-tunnel'; cv.setAttribute('aria-hidden', 'true'); body.append(cv);
+  try {
+    const url = URL.createObjectURL(new Blob([`const make = ${starlines}; let e; onmessage = ({ data: d }) => { if (!d.cv) return e.exit(); e = make(d.cv, () => d.view); if (e.drift()) setTimeout(() => e.open(), d.wait); };`], { type: 'text/javascript' }));
+    const w = new Worker(url), off = cv.transferControlToOffscreen(); w.postMessage({ cv: off, view: viewNow(), wait }, [off]);
+    return { exit() { w.postMessage({}); }, end() { w.terminate(); URL.revokeObjectURL(url); cv.remove(); } };
+  } catch {
+    const spare = cv.cloneNode(); cv.replaceWith(spare); const e = starlines(spare, viewNow), t = e.drift() && setTimeout(() => e.open(), wait);
+    return { exit() { e.exit(); }, end() { clearTimeout(t); e.stop(); spare.remove(); } };
+  }
+}
 
 /* ---------- blade: a beam that draws a surface in, or folds it away ---------- */
 const CUT = b => `polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% ${b}, 14px ${b}, 0 calc(${b} - 14px))`;
@@ -225,7 +240,7 @@ function holotable(up) {
 const hits = Array.from({ length: 8 }, () => ({ el: null, spot: null, at() { return this.spot; } })); let nextHit = 0;
 function strike(spot, delay) {
   const h = hits[nextHit++ % hits.length]; h.el ||= make('fx-hit', '<i></i><i></i><b></b>'); h.spot = spot; const [r, b, ring] = h.el.children, o = { duration: 620, delay };
-  [[r, 45, -1], [b, -45, 1]].forEach(([n, deg, side]) => move(n, [{ opacity: 1, transform: `translateX(${side * 30}px) rotate(${deg * 1.9}deg) scaleY(.2)`, easing: 'cubic-bezier(.5,0,.9,.5)' }, { opacity: 1, transform: `rotate(${deg}deg) scaleY(1.25)`, offset: .32, easing: 'ease-out' }, { opacity: 0, transform: `rotate(${deg}deg) scaleY(1)` }], o));
+  [[r, 45, -1], [b, -45, 1]].forEach(([n, deg, side]) => move(n, [{ opacity: 0, transform: `translateX(${side * 30}px) rotate(${deg * 1.9}deg) scaleY(.2)`, easing: 'cubic-bezier(.5,0,.9,.5)' }, { opacity: 1, offset: .12 }, { opacity: 1, transform: `rotate(${deg}deg) scaleY(1.25)`, offset: .32, easing: 'ease-out' }, { opacity: 0, transform: `rotate(${deg}deg) scaleY(1)` }], o));
   pin(h, move(ring, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 0, transform: 'scale(.2)', offset: .3 }, { opacity: .95, transform: 'scale(.35)', offset: .34, easing: OUT }, { opacity: 0, transform: 'scale(1.5)' }], o));
 }
 let known = new Set(), battleTimer = 0;
@@ -292,21 +307,20 @@ function openShow() {
   const t0 = performance.now(), veil = make('fx-veil'), name = make('fx-name', `<span>${$('h1').textContent}</span>`), blade = make('fx-blade'); root.classList.add('fx-opening');
   move(blade, [{ opacity: 1, transform: 'scaleX(0)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 120, easing: OUT });
   move(name.firstChild, [{ transform: 'translateY(108%)' }, { transform: 'none' }], { duration: 620, delay: 420, easing: OUT });
-  const flying = stars.drift(); let gone = false, left = false; const timers = [];
+  const flight = openingStars(1150); let gone = false, left = false; const timers = [];
   const end = () => {
-    if (gone) return; gone = true; opening = null; timers.forEach(clearTimeout); removeEventListener('keydown', skip, true); veil.remove(); name.remove(); blade.remove(); root.classList.remove('fx-opening'); $('h1').style.opacity = '';
+    if (gone) return; gone = true; opening = null; timers.forEach(clearTimeout); removeEventListener('keydown', skip, true); flight.end(); veil.remove(); name.remove(); blade.remove(); root.classList.remove('fx-opening'); $('h1').style.opacity = '';
     lastSpot = ''; selected(); battles();
   };
   const land = (el, to, k) => { const r = el.getBoundingClientRect(); return move(el, [{ transform: 'none' }, { transform: `translate(${to.left - r.left}px,${to.top + (k === 'x' ? to.height / 2 - r.height / 2 : 0) - r.top}px) scale(${to.width / r.width},${k === 'x' ? 1 : to.width / r.width})` }], { duration: 620, easing: INOUT, fill: 'both' }); };
   const leave = () => { // out of hyperspace: the title becomes the heading, its blade becomes the timeline
-    if (left || gone) return; left = true; veil.style.pointerEvents = 'none'; $('h1').style.opacity = 0; land(name, $('h1').getBoundingClientRect()); land(blade, slider.getBoundingClientRect(), 'x').finished.then(end, end);
+    if (left || gone) return; left = true; flight.exit(); veil.style.pointerEvents = 'none'; $('h1').style.opacity = 0; land(name, $('h1').getBoundingClientRect()); land(blade, slider.getBoundingClientRect(), 'x').finished.then(end, end);
     move(veil, [{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'both' }); move($('#top'), [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 60 }); // #top holds the h1, already see-through
     project($('#layers'), COLOR.holo, 140); project($('#time'), COLOR.holo, 230); project($('#panel'), COLOR.holo, 280);
   };
-  const go = () => { if (gone || left) return; if (!flying || !stars.open(leave)) leave(); timers.push(setTimeout(leave, 1100)); };
-  const skip = () => { if (gone) return; stars.stop(); for (const s of ['#layers', '#time', '#panel', '#top']) { running.get($(s))?.a?.cancel(); const b = beams.get($(s)); if (b) running.get(b)?.a?.cancel(); } end(); };
-  veil.addEventListener('pointerdown', skip); addEventListener('keydown', skip, true); timers.push(setTimeout(go, 2300));
-  opening = { ready() { timers.push(setTimeout(go, Math.max(0, 1350 - (performance.now() - t0)))); }, skip };
+  const skip = () => { if (gone) return; for (const s of ['#layers', '#time', '#panel', '#top']) { running.get($(s))?.a?.cancel(); const b = beams.get($(s)); if (b) running.get(b)?.a?.cancel(); } end(); };
+  veil.addEventListener('pointerdown', skip); addEventListener('keydown', skip, true); timers.push(setTimeout(leave, 3000)); // never waits longer than this for the map
+  opening = { ready() { timers.push(setTimeout(leave, Math.max(0, 1950 - (performance.now() - t0)))); }, skip };
 }
 if (live && !document.hidden && store('sessionStorage', 'atlas-seen') !== '1') { store('sessionStorage', 'atlas-seen', '1'); openShow(); }
 
@@ -317,7 +331,7 @@ function destination() { // where the app's camera will put the target: the midd
   const w = innerWidth, h = innerHeight; return small() ? [.5, (60 + h * .5) / 2 / h] : [(240 + w - 410) / 2 / w, (70 + h - 160) / 2 / h];
 }
 const on = {
-  ready() { battles(); opening?.ready(); },
+  ready() { battles(); opening?.ready(); if (live) (window.requestIdleCallback || setTimeout)(() => stars.init()); }, // so the first jump starts without a hitch
   panel(d) {
     const legends = panel.querySelector('.tabs [aria-pressed=true]')?.dataset.tab === 'L' || !!panel.querySelector('.tag.l'); tint = d.kind === 'battle' ? COLOR.battle : legends ? COLOR.L : COLOR.holo;
     if (!opening && live) isOpen ? retune(panel, tint, tabbed || 1) : project(panel, tint); isOpen = true;

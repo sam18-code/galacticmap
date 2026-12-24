@@ -107,7 +107,7 @@ html:not(.fx-on):not(.fx-off) :is(#top, #layers, #time) { animation: fx-wait 2.5
 
 /* Opening */
 .fx-veil { position: fixed; inset: 0; z-index: 60; background: var(--void); }
-.fx-opening #warp { z-index: 61; }
+.fx-tunnel { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 61; pointer-events: none; }
 .fx-name, .fx-blade { z-index: 62; transform-origin: 0 0; }
 .fx-name { top: calc(50% - min(15vw, 120px) - 8px); left: 50%; margin-left: calc(min(15vw, 120px) * -2.09); width: max-content; overflow: hidden; font: 400 min(15vw, 120px)/1 var(--title); color: var(--crawl); white-space: nowrap; }
 .fx-name span { display: block; text-shadow: 0 0 14px rgba(5, 7, 13, .9), 0 0 5px rgba(5, 7, 13, .8); }
