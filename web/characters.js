@@ -41,7 +41,7 @@ function show(i) {
 }
 function list() {
   const names = c => people.map((p, i) => [p, i]).filter(([p]) => p.c === c).sort((a, b) => a[0].n.localeCompare(b[0].n)).map(([p, i]) => `<li><button class="ref" data-person="${i}">${esc(p.n)}</button></li>`).join('');
-  A.openPanel(`<h2>Characters</h2><p>Pick someone to read about them and follow their path across the galaxy.</p>${['C', 'L'].filter(A.inMode).map(c => block(c === 'C' ? 'Canon' : 'Legends', `<ul class="names">${names(c)}</ul>`)).join('')}`, 'people');
+  A.openPanel(`<h2>Characters</h2><p>${people.length ? 'Pick someone to read about them and follow their path across the galaxy.' : 'No characters yet: their articles are still being downloaded. Refresh the map once that is done.'}</p>${['C', 'L'].filter(A.inMode).map(c => block(c === 'C' ? 'Canon' : 'Legends', `<ul class="names">${names(c)}</ul>`)).join('')}`, 'people');
 }
 const need = f => load().then(f).catch(e => { console.warn(e.message); });
 

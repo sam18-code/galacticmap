@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $raw = Join-Path (Split-Path $PSScriptRoot) 'data\raw'
 New-Item -ItemType Directory -Force $raw | Out-Null
 
-Add-Type -ReferencedAssemblies System.Net.Http, System.Web.Extensions -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Net.Http, System.Web.Extensions, System.Core, System -TypeDefinition @'
 using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq;
 using System.Net; using System.Net.Http; using System.Text; using System.Threading; using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -55,11 +55,12 @@ public static class WikiFetch {
     }
   }
   static void Batch(List<string> titles, string file) {
-    bool people = Path.GetFileName(file).StartsWith("People."); // whole articles, by title
+    bool people = Path.GetFileName(file).StartsWith("People."), named = people || Path.GetFileName(file).StartsWith("Places."); // these go by title; people get whole articles
     var pages = new Dictionary<string, Dictionary<string, string>>();
-    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"prop","revisions|pageimages"},{"rvprop","content"},{"rvslots","main"},{"piprop","thumbnail"},{"pithumbsize","480"},{"pilimit","50"},{"titles",string.Join("|", titles.ToArray())} }; if (people) q["redirects"] = "1"; var original = q;
+    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"prop","revisions|pageimages"},{"rvprop","content"},{"rvslots","main"},{"piprop","thumbnail"},{"pithumbsize","480"},{"pilimit","50"},{"titles",string.Join("|", titles.ToArray())} }; if (named) q["redirects"] = "1"; var original = q;
     while (true) {
-      var d = Call(q);
+      var d = Call(q); object moved;
+      if (((Dictionary<string, object>)d["query"]).TryGetValue("redirects", out moved)) foreach (Dictionary<string, object> m in (IEnumerable)moved) pages[(string)m["from"]] = new Dictionary<string, string> { { "to", (string)m["to"] } };
       foreach (Dictionary<string, object> p in ((Dictionary<string, object>)((Dictionary<string, object>)d["query"])["pages"]).Values) {
         var t = (string)p["title"]; Dictionary<string, string> o;
         if (!pages.TryGetValue(t, out o)) pages[t] = o = new Dictionary<string, string>();
@@ -74,9 +75,22 @@ public static class WikiFetch {
       q = Next(original, d);
     }
     int missing = titles.Count(t => !pages.ContainsKey(t) || !pages[t].ContainsKey("text"));
-    if (missing > 0 && !people) lock (Errors) Errors.Add(Path.GetFileName(file) + ": " + missing + " pages without text");
+    if (missing > 0 && !named) lock (Errors) Errors.Add(Path.GetFileName(file) + ": " + missing + " pages without text");
     File.WriteAllText(file + ".tmp", Js().Serialize(pages), new UTF8Encoding(false));
     File.Move(file + ".tmp", file);
+  }
+  // Landmarks and cities: every article linked from those fields of the planet pages.
+  public static int Places(string dir) {
+    var set = new SortedSet<string>(StringComparer.Ordinal); var bodies = new HashSet<string>();
+    foreach (var f in Directory.GetFiles(dir, "CelestialBody.*.json")) foreach (var e in (Dictionary<string, object>)Js().DeserializeObject(File.ReadAllText(f))) {
+      bodies.Add(e.Key); var o = (Dictionary<string, object>)e.Value; if (!o.ContainsKey("text")) continue;
+      var t = System.Text.RegularExpressions.Regex.Replace((string)o["text"], @"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+      foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(t, @"^\|\s*(?:interest|cities)\s*=(.*?)(?=^\||^\}\})", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Singleline))
+        foreach (System.Text.RegularExpressions.Match l in System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, @"\[\[([^\]|#]+)")) { var n = l.Groups[1].Value.Trim().Replace('_', ' '); if (n.Length > 1 && !n.Contains(":") && !System.Text.RegularExpressions.Regex.IsMatch(n, @"^[\d,]+ (BBY|ABY)")) set.Add(char.ToUpperInvariant(n[0]) + n.Substring(1)); }
+    }
+    set.ExceptWith(bodies); var list = string.Join("\n", set.ToArray()); var file = Path.Combine(dir, "Places.titles.txt");
+    if (!File.Exists(file) || File.ReadAllText(file) != list) { foreach (var f in Directory.GetFiles(dir, "Places.*.json")) File.Delete(f); File.WriteAllText(file, list, new UTF8Encoding(false)); }
+    return set.Count;
   }
   public static void Run(string dir, string[] templates, int delayMs, bool refresh) {
     DelayMs = delayMs;
@@ -86,7 +100,7 @@ public static class WikiFetch {
     var jobs = new List<KeyValuePair<string, List<string>>>();
     foreach (var t in templates) {
       var listFile = Path.Combine(dir, t + ".titles.txt");
-      if ((refresh || !File.Exists(listFile)) && t != "People") {
+      if ((refresh || !File.Exists(listFile)) && t != "People" && t != "Places") {
         foreach (var f in Directory.GetFiles(dir, t + ".*.json")) File.Delete(f);
         File.WriteAllLines(listFile, Titles(t).ToArray());
       }
@@ -112,5 +126,6 @@ $old = if (Test-Path $listFile) { ([IO.File]::ReadAllText($listFile)).Trim() } e
 if ($Refresh -or $old -ne $now) { Remove-Item (Join-Path $raw 'People.*.json') -ErrorAction Ignore; [IO.File]::WriteAllText($listFile, $now, (New-Object Text.UTF8Encoding($false))) }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 [WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region','War','Campaign','Species','People'), $DelayMs, [bool]$Refresh)
+if (-not [WikiFetch]::Errors.Count) { "Landmarks: $([WikiFetch]::Places($raw))"; $first = [WikiFetch]::Done; [WikiFetch]::Done = 0; [WikiFetch]::Run($raw, @('Places'), $DelayMs, $false); "Before landmarks: $first batches" }
 "Downloaded $([WikiFetch]::Done) of $([WikiFetch]::Total) batches in $([int]$sw.Elapsed.TotalSeconds)s"
 if ([WikiFetch]::Errors.Count) { "Problems:"; [WikiFetch]::Errors; "Run the script again to retry failed batches."; exit 1 }
