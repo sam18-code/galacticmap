@@ -65,7 +65,7 @@ public static class WikiFetch {
         var t = (string)p["title"]; Dictionary<string, string> o;
         if (!pages.TryGetValue(t, out o)) pages[t] = o = new Dictionary<string, string>();
         if (p.ContainsKey("thumbnail")) o["img"] = (string)((Dictionary<string, object>)p["thumbnail"])["source"];
-        if (p.ContainsKey("revisions")) {
+        if (p.ContainsKey("revisions") && ((object[])p["revisions"]).Length > 0) { // empty when a long article follows in the next part
           var rev = (Dictionary<string, object>)((object[])p["revisions"])[0];
           var s = (string)((Dictionary<string, object>)((Dictionary<string, object>)rev["slots"])["main"])["*"];
           o["text"] = s.Length > KeepChars && !people ? s.Substring(0, KeepChars) : s;
