@@ -4,8 +4,8 @@
      blade      a beam of light that switches on: panels, slider, continuity, hover
      reticle    target locked: a selected place; a holotable plane for 3D territories
      impact     a hit         battles appearing, buttons pressed
-   Motion follows the system's reduced-motion setting unless the visitor picks otherwise with the
-   Animations box in Map layers. Nothing here moves the camera or takes a click away from a control. */
+   Motion is on by default, even if the system asks for less (the owner's choice); the Animations box in
+   Map layers turns it off. Nothing here moves the camera or takes a click away from a control. */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s), root = document.documentElement, body = document.body;
@@ -13,7 +13,7 @@ const store = (area, k, v) => { try { return v === undefined ? window[area].getI
 
 /* ---------- motion preference ---------- */
 const REDUCE = /prefers-reduced-motion:\s*reduce/, realMedia = window.matchMedia.bind(window), osCalm = realMedia('(prefers-reduced-motion: reduce)');
-const choice = store('localStorage', 'atlas-motion'); // 'on', 'off' or null (follow the system)
+const choice = store('localStorage', 'atlas-motion') || 'on'; // 'on' unless switched off here, whatever the system asks for
 if (choice) window.matchMedia = q => REDUCE.test(q) // so the camera and the globes follow the same choice
   ? { matches: choice === 'off', media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false } : realMedia(q);
 const wantsMotion = () => choice ? choice === 'on' : !osCalm.matches;
