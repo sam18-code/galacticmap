@@ -117,6 +117,34 @@ public static class Builder {
     return outer.Select(o => (object)new[] { conv(o) }.Concat(holes.Where(z => inside(o, z[0])).Select(conv)).ToArray()).ToArray();
   }
 
+  // ---------- output ----------
+  // data.js holds what the map, the territories and name search need. Everything long (summaries, facts, pictures) goes to
+  // text\part-<build>-<n>.js: one row per place, then per battle, in data.js order. Row: [img, d, facts] or [img, d, dt, pl, w].
+  static readonly string[] EntCore = { "t", "n", "c", "k", "x", "y", "g", "ga", "r", "s", "sy", "v" }, BattleCore = { "t", "n", "c", "y", "at", "x", "z", "r", "s1", "s2", "v" };
+  static bool Blank(object v) { return v == null || (v is string && (string)v == ""); }
+  static string Json(JavaScriptSerializer js, object o) { // the serializer writes plain quotes and ampersands as \u0027: undo that
+    return Regex.Replace(js.Serialize(o), @"\\(u0027|u0026|u003c|u003e|.)", m => { switch (m.Value) { case "\\u0027": return "'"; case "\\u0026": return "&"; case "\\u003c": return "<"; case "\\u003e": return ">"; default: return m.Value; } }).Replace("</", "<\\/");
+  }
+  public static void Save(Dictionary<string, object> data, string outFile) {
+    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }; var utf = new UTF8Encoding(false);
+    var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outFile)), "text"); Directory.CreateDirectory(dir); var old = Directory.GetFiles(dir, "part-*.js"); var build = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+    var starts = new List<int>(); var rows = new StringBuilder(); int count = 0; var made = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    Action flush = () => { if (rows.Length == 0) return; var file = Path.Combine(dir, "part-" + build + "-" + (starts.Count - 1) + ".js"); File.WriteAllText(file, "GALAXY_TEXT(" + (starts.Count - 1) + ",[" + rows + "]);", utf); made.Add(file); rows.Length = 0; };
+    Action<object> row = o => { if (rows.Length == 0) starts.Add(count); else rows.Append(",\n"); rows.Append(Json(js, o)); count++; if (rows.Length > 700000) flush(); };
+    Func<Dictionary<string, object>, string, object> get = (o, k) => { object v; return o.TryGetValue(k, out v) ? v : null; };
+    var ents = new List<object>(); foreach (Dictionary<string, object> e in (System.Collections.IEnumerable)data["ents"]) {
+      var core = EntCore.Where(k => !Blank(get(e, k))).ToDictionary(k => k, k => e[k]); var f = new Dictionary<string, object>((Dictionary<string, object>)e["f"]); object a;
+      if (f.TryGetValue("affiliation", out a)) { core["a"] = a; f.Remove("affiliation"); } ents.Add(core); row(new[] { get(e, "img") ?? "", get(e, "d") ?? "", f });
+    }
+    var battles = new List<object>(); foreach (Dictionary<string, object> b in (System.Collections.IEnumerable)data["battles"]) {
+      battles.Add(BattleCore.Where(k => !Blank(get(b, k))).ToDictionary(k => k, k => b[k])); row(new[] { "img", "d", "dt", "pl", "w" }.Select(k => get(b, k) ?? "").ToArray());
+    }
+    flush();
+    var all = new Dictionary<string, object>(data); all["ents"] = ents; all["battles"] = battles; all["build"] = build; all["parts"] = starts;
+    File.WriteAllText(outFile, "window.GALAXY=" + Json(js, all) + ";", utf);
+    foreach (var file in old) if (!made.Contains(file)) File.Delete(file); // last, so a failed build leaves the previous one working
+  }
+
   public static void Run(string raw, string outFile, string date) {
     var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 };
     int skipped = 0;
@@ -227,14 +255,15 @@ public static class Builder {
     foreach (char c in "CL") {
       var pts = placed.Where(p => p.Approx == null && p.C == c).GroupBy(p => sysKey(p) + p.Grid).Select(g => new { X = g.First().X, Y = g.First().Y, R = g.Select(RegionOf).FirstOrDefault(i => i >= 0), HasR = g.Any(p => RegionOf(p) >= 0), S = g.Select(SectorOf).FirstOrDefault(s => s != "") ?? "" }).ToList();
       var names = pts.Select(p => p.S).Where(s => s != "").Distinct().ToList(); var ids = names.Select((n, i) => new { n, i }).ToDictionary(z => z.n, z => z.i);
-      var rg = new int[W, H]; var sg = new int[W, H];
-      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+      var rg = new int[W, H]; var sg = new int[W, H]; const int B = 10; // only the systems around each block of cells are worth measuring
+      for (int by = 0; by < H; by += B) for (int bx = 0; bx < W; bx += B) { double lx = bx * step - 1.62, hx = (bx + B) * step + 1.62, ly = by * step - 1.62, hy = (by + B) * step + 1.62; var around = pts.Where(p => p.X > lx && p.X < hx && p.Y > ly && p.Y < hy).ToList();
+      for (int y = by; y < Math.Min(H, by + B); y++) for (int x = bx; x < Math.Min(W, bx + B); x++) {
         double px = (x + .5) * step, py = (y + .5) * step; rg[x, y] = -1; sg[x, y] = -1;
-        var near = pts.Select(p => new { p, d = (p.X - px) * (p.X - px) + (p.Y - py) * (p.Y - py) }).Where(z => z.d < 2.6).ToList(); if (near.Count == 0) continue;
+        var near = around.Select(p => new { p, d = (p.X - px) * (p.X - px) + (p.Y - py) * (p.Y - py) }).Where(z => z.d < 2.6).ToList(); if (near.Count == 0) continue;
         var reg = near.Where(z => z.p.HasR).OrderBy(z => z.d).Take(14).ToList();
         if (reg.Count > 0 && reg[0].d < 1.7) rg[x, y] = reg.GroupBy(z => z.p.R).OrderByDescending(g => g.Sum(z => 1 / (z.d + .15))).First().Key;
         var sn = near.OrderBy(z => z.d).First(); var ss = near.Where(z => z.p.S != "").OrderBy(z => z.d).FirstOrDefault(); if (ss != null && ss.d < .3) sg[x, y] = ids[ss.p.S];
-      }
+      } }
       for (int i = 0; i < Regions.Length; i++) { var t = Trace(rg, W, H, i, 0, 0, step); if (t.Length > 0) regionShapes.Add(new { n = Regions[i], i = i, c = c.ToString(), p = t }); }
       for (int i = 0; i < names.Count; i++) { var t = Trace(sg, W, H, i, 0, 0, step); if (t.Length > 0) sectorShapes.Add(new { n = Short(names[i]), t = names[i] + (c == 'L' && pages.ContainsKey(names[i] + "/Legends") ? "/Legends" : ""), i = i, c = c.ToString(), p = t }); }
     }
@@ -251,14 +280,14 @@ public static class Builder {
     var covered = new HashSet<Page>(systemOf.Values);
     var ents = bodies.Select(ent).Concat(systems.Where(s => !covered.Contains(s)).Select(ent)).ToArray();
     var data = new { date = date, regions = Regions, ents = ents, routes = routes, battles = battles, regionShapes = regionShapes, sectorShapes = sectorShapes };
-    File.WriteAllText(outFile, "window.GALAXY=" + js.Serialize(data).Replace("</", "<\\/") + ";", new UTF8Encoding(false));
+    Save((Dictionary<string, object>)js.DeserializeObject(js.Serialize(data)), outFile);
 
     var o2 = Console.Out;
     o2.WriteLine("pages {0} (non-canon skipped {1}); canon {2}, legends {3}", all.Count, skipped, all.Count(p => p.C == 'C'), all.Count(p => p.C == 'L'));
     o2.WriteLine("bodies {0}, on map {1}; systems {2}, on map {3}; entries {4}", bodies.Count, bodies.Count(p => !double.IsNaN(p.X)), systems.Count, systems.Count(p => !double.IsNaN(p.X)), ents.Length);
     o2.WriteLine("routes {0}, drawn {1}; stops {2}, unresolved {3}", routes.Count, laneNodes.Count(k => k.Value.Count > 1), stopsSeen, unresolved);
     o2.WriteLine("battles {0}, located {1}, dated {2}", battles.Count, located, all.Count(p => p.Kind == "Battle" && Years(F(p, "date")) != null));
-    o2.WriteLine("region shapes {0}, sector shapes {1}, file {2:F1} MB", regionShapes.Count, sectorShapes.Count, new FileInfo(outFile).Length / 1048576.0);
+    o2.WriteLine("region shapes {0}, sector shapes {1}, data.js {2:F1} MB, texts {3:F1} MB", regionShapes.Count, sectorShapes.Count, new FileInfo(outFile).Length / 1048576.0, new DirectoryInfo(Path.Combine(Path.GetDirectoryName(outFile), "text")).GetFiles("part-*.js").Sum(z => z.Length) / 1048576.0);
     foreach (var t in new[] { "Tatooine", "Coruscant", "Corellia", "Alderaan", "Hoth", "Naboo", "Endor", "Ryloth", "Csilla", "Exegol" }) { Page p; if (pages.TryGetValue(t, out p)) o2.WriteLine("  {0} {1} {2} ({3:F2},{4:F2}) {5} region {6}", t, p.C, p.Grid, p.X, p.Y, p.Approx, RegionOf(p)); }
   }
 }

@@ -5,8 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galactic Atlas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="script" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js">
+<link rel="preload" as="script" href="data.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pathway+Gothic+One&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="fx.css">
 </head>
@@ -58,12 +61,17 @@
   <div id="events"></div>
 </footer>
 
-<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script>window.maplibregl?.prewarm()</script><!-- starts the map's worker while the data loads -->
 <script src="data.js"></script>
 <script src="factions.js"></script>
 <script src="territory.js"></script>
 <script src="globe.js"></script>
 <script src="fx.js"></script>
 <script src="app.js"></script>
+<script src="pages.js"></script>
+<script src="planner.js"></script>
+<script src="characters.js"></script>
+<script src="sound.js"></script>
 </body>
 </html>

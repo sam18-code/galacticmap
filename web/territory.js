@@ -4,6 +4,10 @@
 //   Territory.control(ent, year)  -> null | { id, why, contested }
 //   Territory.shapes(year, c)     -> GeoJSON FeatureCollection, one MultiPolygon per power
 //   Territory.timeline(ent)       -> [{ from, to, id, why }]
+//   Territory.holds(ent, year)    -> null | power id; control() without the explanation
+//   Territory.count(id, years, c) -> systems held in each of those years, without drawing any borders
+//   Territory.warm(c, until)      -> true once everything for this continuity is ready; stops at performance.now() > until
+// shapes() returns the very same object for years in which nothing changed hands, so callers can skip redrawing.
 //
 // How a holder is chosen. Every world gets a list of claims, each with a rank, a first and a last year:
 //   rank 3  a listed local power (Hutts, Chiss...)
@@ -69,8 +73,8 @@
   // ---------- claims ----------
   function build() {
     var G = window.GALAXY || {}, F = window.FACTIONS || [];
-    S = { F: F, by: {}, reach: window.REPUBLIC_REACH || [], claims: new Map(), events: new Map(), entries: new Map(), systems: {}, cache: new Map() };
-    F.forEach(function (f) { S.by[f.id] = f; });
+    S = { F: F, by: {}, no: {}, reach: window.REPUBLIC_REACH || [], claims: new Map(), events: new Map(), entries: new Map(), systems: {}, cache: new Map(), warm: { C: 0, L: 0 } };
+    F.forEach(function (f, i) { S.by[f.id] = f; S.no[f.id] = i; });
     (G.battles || []).forEach(function (b) {
       if (!b.y || !b.at || !TAKES.test(b.n)) return;
       var from = b.y[0], to = b.y[1];
@@ -131,6 +135,7 @@
     cl.forEach(function (k) { if (!k.battle && y >= k.from && y <= k.to) both |= k.f.id === 'republic' ? 1 : k.f.id === 'cis' ? 2 : 0; });
     return { id: h.f.id, why: h.why + (both === 3 ? ' Both the Republic and the Separatists are listed, so it was contested.' : ''), contested: both === 3 };
   }
+  function holds(e, y) { var h = holder(claimsOf(e), y); return h ? h.f.id : null; }
   function timeline(e) {
     if (!e) return [];
     var cl = claimsOf(e), cuts = {}, out = [];
@@ -160,9 +165,29 @@
       if (e.v > g.v) { g.v = e.v; g.x = e.x; g.y = e.y; }
       if (claimsOf(e).length) g.m.push(e);
     });
-    list = list.filter(function (g) { return g.m.length; });
+    list = list.filter(function (g) { return g.m.length; }); // worlds nobody ever claimed do not matter here
     list.forEach(function (g) { g.m = g.m.sort(function (a, b) { return b.v - a.v; }).map(claimsOf); });
     return (S.systems[c] = list);
+  }
+
+  function warm(c, until) {
+    if (!S) build();
+    var es = window.GALAXY && window.GALAXY.ents || [], i = S.warm[c];
+    while (i < es.length) { if (es[i].c === c) claimsOf(es[i]); i++; if (!(i & 31) && performance.now() > until) break; }
+    S.warm[c] = i; if (i < es.length) return false;
+    if (!own) alloc(); systems(c); return true;
+  }
+  function leader(g, y) { for (var j = 0, h; j < g.m.length; j++) if ((h = holder(g.m[j], y))) return h; return null; }
+  function count(id, years, c) {
+    var list = systems(c === 'L' ? 'L' : 'C');
+    list = list.map(function (g) { return { n: g.n, g: g, may: g.m.some(function (cl) { return cl.some(function (k) { return k.f.id === id; }); }) }; });
+    var first = new Map(); // a system split over two points counts for whoever holds its first point
+    list.forEach(function (x) { var a = first.get(x.n); a ? a.push(x) : first.set(x.n, [x]); });
+    var groups = Array.from(first.values()).filter(function (a) { return a.some(function (x) { return x.may; }); });
+    return years.map(function (y) {
+      var n = 0; groups.forEach(function (a) { for (var i = 0, h; i < a.length; i++) if ((h = leader(a[i].g, y))) { if (h.f.id === id) n++; return; } });
+      return n;
+    });
   }
 
   var own, dist, comp, stack, vx, vy, tx, ty, vid, vlist, drop, used;
@@ -175,15 +200,17 @@
 
   function shapes(year, c) {
     c = c === 'L' ? 'L' : 'C';
-    var list = systems(c), key = c + year, hit = S.cache.get(key); if (hit) return hit;
+    var list = systems(c), i, held = 0, who = new Array(list.length), sig = c;
+    for (i = 0; i < list.length; i++) { who[i] = leader(list[i], year); sig += who[i] ? String.fromCharCode(48 + S.no[who[i].f.id]) : ' '; }
+    var hit = S.cache.get(sig); if (hit) { S.cache.delete(sig); S.cache.set(sig, hit); return hit; } // same holders, same map
     if (!own) alloc();
-    var i, j, x, y, k, v, d, R = REACH * N, R2 = R * R;
+    var j, x, y, k, v, d, R = REACH * N, R2 = R * R;
 
     // 1. Each cell belongs to the holder of the nearest held system in reach. Slot 0 = nobody.
     own.fill(0); dist.fill(R2);
-    var slot = {}, facs = [null], worlds = [0], held = 0, seen = new Set();
+    var slot = {}, facs = [null], worlds = [0], seen = new Set();
     for (i = 0; i < list.length; i++) {
-      var g = list[i], h = null; for (j = 0; j < g.m.length && !h; j++) h = holder(g.m[j], year);
+      var g = list[i], h = who[i];
       if (!h) continue;
       var s = slot[h.f.id]; if (!s) { s = slot[h.f.id] = facs.length; facs.push(h.f); worlds.push(0); }
       if (!seen.has(g.n)) { seen.add(g.n); worlds[s]++; held++; }
@@ -277,8 +304,8 @@
     });
     out.features.sort(function (a, b) { return b.properties.worlds - a.properties.worlds; });
     if (S.cache.size >= 40) S.cache.delete(S.cache.keys().next().value);
-    S.cache.set(key, out); return out;
+    S.cache.set(sig, out); return out;
   }
 
-  window.Territory = { control: control, shapes: shapes, timeline: timeline };
+  window.Territory = { control: control, shapes: shapes, timeline: timeline, holds: holds, count: count, warm: warm };
 })();

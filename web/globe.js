@@ -705,12 +705,17 @@
         begin(planet); if (!programsNeeded().every(compiled)) return false;
         bake(99); cur.size = 0.94; draw(1); return true;
       },
+      // True once everything snapshot() needs for this planet is compiled. Starts nothing itself.
+      ready: function (planet) {
+        var s = settings(planet), k = s.type === 'star' ? 'STAR' : s.type === 'asteroid' ? 'ASTEROID' : 'PLANET';
+        return ['view' + k, 'bake' + s.look.sh].concat(s.type === 'star' ? [] : 'normals', s.cloud ? 'clouds' : []).every(function (n) { return programs[n] && compiled(programs[n]); });
+      },
       show: function (planet) {
         if (dead) return;
         planet = planet || {};
         var same = planetNow && planetNow.name === planet.name && planetNow.kind === planet.kind && planetNow.f === planet.f;
         running = true;
-        if (!same && !gl.isContextLost()) { sized = false; drag = null; begin(planet); } else planetNow = planet;
+        if (!same && !gl.isContextLost()) { sized = false; drag = null; clear(); begin(planet); } else planetNow = planet;
         redraw();
       },
       stop: function () { running = false; drag = null; push = 0; if (raf) cancelAnimationFrame(raf); raf = 0; },

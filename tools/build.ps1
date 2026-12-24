@@ -1,4 +1,4 @@
-# Turns the cached Wookieepedia pages in data\raw into web\data.js.
+# Turns the cached Wookieepedia pages in data\raw into web\data.js (map and names) and web\text\part-*.js (long texts).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Force (Join-Path $root 'web') | Out-Null
