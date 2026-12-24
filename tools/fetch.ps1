@@ -55,8 +55,9 @@ public static class WikiFetch {
     }
   }
   static void Batch(List<string> titles, string file) {
+    bool people = Path.GetFileName(file).StartsWith("People."); // whole articles, by title
     var pages = new Dictionary<string, Dictionary<string, string>>();
-    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"prop","revisions|pageimages"},{"rvprop","content"},{"rvslots","main"},{"piprop","thumbnail"},{"pithumbsize","480"},{"pilimit","50"},{"titles",string.Join("|", titles.ToArray())} }; var original = q;
+    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"prop","revisions|pageimages"},{"rvprop","content"},{"rvslots","main"},{"piprop","thumbnail"},{"pithumbsize","480"},{"pilimit","50"},{"titles",string.Join("|", titles.ToArray())} }; if (people) q["redirects"] = "1"; var original = q;
     while (true) {
       var d = Call(q);
       foreach (Dictionary<string, object> p in ((Dictionary<string, object>)((Dictionary<string, object>)d["query"])["pages"]).Values) {
@@ -66,14 +67,14 @@ public static class WikiFetch {
         if (p.ContainsKey("revisions")) {
           var rev = (Dictionary<string, object>)((object[])p["revisions"])[0];
           var s = (string)((Dictionary<string, object>)((Dictionary<string, object>)rev["slots"])["main"])["*"];
-          o["text"] = s.Length > KeepChars ? s.Substring(0, KeepChars) : s;
+          o["text"] = s.Length > KeepChars && !people ? s.Substring(0, KeepChars) : s;
         }
       }
       if (!d.ContainsKey("continue")) break;
       q = Next(original, d);
     }
     int missing = titles.Count(t => !pages.ContainsKey(t) || !pages[t].ContainsKey("text"));
-    if (missing > 0) lock (Errors) Errors.Add(Path.GetFileName(file) + ": " + missing + " pages without text");
+    if (missing > 0 && !people) lock (Errors) Errors.Add(Path.GetFileName(file) + ": " + missing + " pages without text");
     File.WriteAllText(file + ".tmp", Js().Serialize(pages), new UTF8Encoding(false));
     File.Move(file + ".tmp", file);
   }
@@ -85,7 +86,7 @@ public static class WikiFetch {
     var jobs = new List<KeyValuePair<string, List<string>>>();
     foreach (var t in templates) {
       var listFile = Path.Combine(dir, t + ".titles.txt");
-      if (refresh || !File.Exists(listFile)) {
+      if ((refresh || !File.Exists(listFile)) && t != "People") {
         foreach (var f in Directory.GetFiles(dir, t + ".*.json")) File.Delete(f);
         File.WriteAllLines(listFile, Titles(t).ToArray());
       }
@@ -104,7 +105,12 @@ public static class WikiFetch {
   }
 }
 '@
+# Characters: every name in people.txt, as canon and as Legends. A changed list is downloaded again.
+$people = @(Get-Content (Join-Path $PSScriptRoot 'people.txt') -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { $_; "$_/Legends" })
+$listFile = Join-Path $raw 'People.titles.txt'; $now = $people -join "`n"
+$old = if (Test-Path $listFile) { ([IO.File]::ReadAllText($listFile)).Trim() } else { '' }
+if ($Refresh -or $old -ne $now) { Remove-Item (Join-Path $raw 'People.*.json') -ErrorAction Ignore; [IO.File]::WriteAllText($listFile, $now, (New-Object Text.UTF8Encoding($false))) }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-[WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region','War','Campaign','Species'), $DelayMs, [bool]$Refresh)
+[WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region','War','Campaign','Species','People'), $DelayMs, [bool]$Refresh)
 "Downloaded $([WikiFetch]::Done) of $([WikiFetch]::Total) batches in $([int]$sw.Elapsed.TotalSeconds)s"
 if ([WikiFetch]::Errors.Count) { "Problems:"; [WikiFetch]::Errors; "Run the script again to retry failed batches."; exit 1 }
