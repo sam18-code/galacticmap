@@ -90,7 +90,8 @@ document.addEventListener('atlas', e => {
 let queued = false;
 function search() {
   if (queued) return; queued = true; const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
-  setTimeout(() => idle(() => need(() => { A.addSearch(people.map((p, i) => ({ n: p.n, c: p.c, v: p.v, h: [plain(base(p.t)), p.f.species, p.f.homeworld].filter(Boolean).join(' ; '), label: ['Character', p.f.species?.split('; ')[0]].filter(Boolean).join(', '), open: () => show(i) }))); if (A.state.sel && !$('#panel').hidden) onPlanet(); })), 3500);
+  let going = false; const run = () => { if (going) return; going = true; load().then(() => { A.addSearch(people.map((p, i) => ({ n: p.n, c: p.c, v: p.v, h: [plain(base(p.t)), p.f.species, p.f.homeworld].filter(Boolean).join(' ; '), label: ['Character', p.f.species?.split('; ')[0]].filter(Boolean).join(', '), open: () => show(i) }))); if (A.state.sel && !$('#panel').hidden) onPlanet(); }).catch(e => { console.warn(e.message); A.addSearch([]); }); };
+  setTimeout(() => idle(run), 3500); $('#q').addEventListener('focus', run, { once: true }); // sooner if someone starts a search
 }
 if (!$('#loading')) search();
 $('#about')?.insertAdjacentHTML('beforebegin', '<button class="link" data-people>Characters and journeys</button><br>');

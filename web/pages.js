@@ -115,14 +115,15 @@ const later = window.requestIdleCallback || (f => setTimeout(f, 200));
 let queued = false;
 function addToSearch() {
   if (queued) return; queued = true;
-  setTimeout(() => later(() => load().then(() => {
+  let going = false; const run = () => { if (going) return; going = true; load().then(() => {
     const text = f => f ? Object.values(f).join(' ; ') : '';
     A.addSearch([
       ...G.regions.flatMap((n, i) => ['C', 'L'].filter(c => LORE.regions.some(r => r.i === i && r.c === c)).map(c => ({ n, c, v: 40, h: 'region rim', label: 'Region of the galaxy', open: () => showRegion(i, c) }))),
       ...LORE.wars.map(w => ({ n: w.n, c: w.c, v: w.v, h: text(w.f), label: `War, ${span(w.y)}`, open: () => showWar(w) })),
       ...LORE.species.map(s => ({ n: s.n, c: s.c, v: s.v, h: text(s.f), label: `Species${s.f?.origin ? ' from ' + s.f.origin.split('; ')[0] : ''}`, open: () => showSpecies(s) }))
     ]);
-  }).catch(e => console.warn(e.message))), 2500);
+  }).catch(e => { console.warn(e.message); A.addSearch([]); }); };
+  setTimeout(() => later(run), 2500); $('#q').addEventListener('focus', run, { once: true }); // sooner if someone starts a search
 }
 document.addEventListener('atlas', e => { if (e.detail.type === 'ready') addToSearch(); });
 if (!$('#loading')) addToSearch();

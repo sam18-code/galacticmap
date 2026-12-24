@@ -268,10 +268,10 @@ function play(go) {
 const FIELD_NAMES = { interest: 'Landmark', cities: 'City', species: 'Native species', otherspecies: 'Species', terrain: 'Terrain', climate: 'Climate', affiliation: 'Affiliation', language: 'Language', fauna: 'Fauna', flora: 'Flora', routes: 'Hyperspace lane', exports: 'Exports', government: 'Government', moons: 'Moon', stations: 'Station', class: 'Type' };
 const plain = s => { s = s.toLowerCase(); return /[^\x00-\x5f\x61-\x7f]/.test(s) ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'") : s; };
 // Names can be searched at once; the texts join in as soon as they have all arrived.
-let INDEX = null, deep = false, last = null;
+let INDEX = null, deep = false, last = null, joined = 0; // joined: how many of the three later lists (wars and species, characters, landmarks) are in
 async function addSearch(items) { // from pages.js: { n: name, c: continuity, v: weight, h: more text to search, label: second line, open() }
   const all = index(), ready = []; await slices(items.length, i => { const x = items[i]; ready.push({ x, c: x.c, n: plain(x.n), v: x.v || 0, h: plain(x.h || '') }); });
-  for (const it of ready) all.push(it); last = null; if (!$('#results').hidden && cur === 0) showHits();
+  for (const it of ready) all.push(it); joined++; last = null; if (!$('#results').hidden && cur === 0) showHits();
 }
 const index = () => INDEX ||= [
   ...FACTIONS.map(f => ({ f, c: f.C && f.L ? 'B' : f.C ? 'C' : 'L', n: plain(f.name), v: 34, h: plain(f.about || '') })),
@@ -308,7 +308,7 @@ function why(it, q) {
 let hits = [], cur = 0;
 function showHits() {
   const q = $('#q').value.trim(), box = $('#results'); hits = search(q); cur = 0; box.hidden = !q; $('#q').setAttribute('aria-expanded', !!q);
-  box.innerHTML = hits.map((h, i) => `<button class="hit" role="option" tabindex="-1" data-hit="${i}" aria-selected="${i === 0}"><b><i class="mk ${h.c.toLowerCase()}" title="${CNAME[h.c]}"></i>${esc((h.x || h.p || h.r || h.s || h.b || { n: h.f.name }).n)}</b><small>${esc(why(h, q))}</small></button>`).join('') || `<p class="empty">Nothing found for “${esc(q)}”${S.m === 'B' ? '' : ` in ${CNAME[S.m]}. Try Both`}.${deep ? '' : ' Descriptions are still loading, so only names were searched.'}</p>`;
+  box.innerHTML = (q && joined < 3 ? '<p class="empty" role="status">Still loading characters, species, wars and landmarks…</p>' : '') + (hits.map((h, i) => `<button class="hit" role="option" tabindex="-1" data-hit="${i}" aria-selected="${i === 0}"><b><i class="mk ${h.c.toLowerCase()}" title="${CNAME[h.c]}"></i>${esc((h.x || h.p || h.r || h.s || h.b || { n: h.f.name }).n)}</b><small>${esc(why(h, q))}</small></button>`).join('') || `<p class="empty">Nothing found for “${esc(q)}”${S.m === 'B' ? '' : ` in ${CNAME[S.m]}. Try Both`}.${deep ? '' : ' Descriptions are still loading, so only names were searched.'}</p>`);
 }
 function openHit(h) { if (!h) return; $('#results').hidden = true; $('#q').setAttribute('aria-expanded', false); $('#q').blur(); h.x ? h.x.open() : h.f ? openFaction(h.f.id) : h.p ? select(h.p) : h.r ? openRoute(h.r) : h.s ? openSector(h.s) : openBattle(h.b); }
 function searchFor(t) { $('#q').value = t; $('#q').focus(); showHits(); }

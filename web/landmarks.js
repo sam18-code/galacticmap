@@ -72,7 +72,8 @@ let queued = false;
 document.addEventListener('atlas', e => { const d = e.detail; if (d.type === 'ready') later(); else if (d.type === 'mode' && places) draw(); });
 function later() {
   if (queued) return; queued = true; const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
-  setTimeout(() => idle(() => need(() => A.addSearch(places.map((p, i) => ({ n: p.n, c: p.c, v: p.v, h: [p.s && SIDES[p.s][0], p.k, ...p.p.map(base)].filter(Boolean).join(' ; '), label: `${p.k} on ${byTitle.get(p.p[0])?.n || base(p.p[0])}`, open: () => show(i) }))))), 5000);
+  let going = false; const run = () => { if (going) return; going = true; load().then(() => A.addSearch(places.map((p, i) => ({ n: p.n, c: p.c, v: p.v, h: [p.s && SIDES[p.s][0], p.k, ...p.p.map(base)].filter(Boolean).join(' ; '), label: `${p.k} on ${byTitle.get(p.p[0])?.n || base(p.p[0])}`, open: () => show(i) })))).catch(e => { console.warn(e.message); A.addSearch([]); }); };
+  setTimeout(() => idle(run), 5000); $('#q').addEventListener('focus', run, { once: true }); // sooner if someone starts a search
 }
 if (!$('#loading')) later();
 $('#about')?.insertAdjacentHTML('beforebegin', '<button class="link" data-sites>Jedi and Sith sites</button><br>');
