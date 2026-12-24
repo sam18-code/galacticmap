@@ -84,7 +84,7 @@ function onPlanet() {
   h.insertAdjacentHTML('beforebegin', `<div class="came"><h3>Characters who came here</h3><p>${list.slice(0, 40).map(i => `<button class="ref" data-person="${i}">${esc(people[i].n)}</button>`).join(', ')}</p></div>`);
 }
 document.addEventListener('atlas', e => {
-  const d = e.detail; if (d.type === 'panel') { if (d.kind !== 'person') halt(); if (d.kind === 'place') onPlanet(); }
+  const d = e.detail; if (d.type === 'panel') { if (d.kind !== 'person') halt(); if (who != null && ['war', 'faction', 'planner', 'region', 'people'].includes(d.kind)) { who = null; stops = []; draw(); } if (d.kind === 'place') onPlanet(); }
   else if (d.type === 'close') { halt(); if (who != null) { who = null; stops = []; draw(); } } else if (d.type === 'ready') search();
 });
 let queued = false;

@@ -63,7 +63,7 @@ function warOnMap(t) {
 /* ---------- species ---------- */
 function showSpecies(s) {
   A.openPanel(`<h2>${esc(s.n)}</h2><div class="sub">Species</div>${twin(species, s, 'species')}${prose(s.d) || '<p>The wiki has no summary for this species yet.</p>'}${A.picture(s.img, s.n)}
-    ${block('At a glance', rows(s.f, [['Homeworld', 'planet'], ['Homeworld', 'homeworld'], ['Kind', 'designation'], ['Class', 'class'], ['Class', 'classification'], ['Type', 'type'], ['Origins', 'origins'], ['Subspecies', 'subspecies'], ['Groups', 'races'], ['Lives in', 'habitat'], ['Height', 'height'], ['Length', 'length'], ['Mass', 'mass'], ['Skin', 'skincolor'], ['Hair', 'haircolor'], ['Feathers', 'feathercolor'], ['Eyes', 'eyecolor'], ['Known for', 'distinctions'], ['Lifespan', 'lifespan'], ['Diet', 'diet'], ['Languages', 'language'], ['Societies', 'societies']]))}
+    ${block('At a glance', rows(s.f, [['Homeworld', 'origin'], ['Homeworld', 'planet'], ['Homeworld', 'homeworld'], ['Kind', 'designation'], ['Class', 'class'], ['Class', 'classification'], ['Type', 'type'], ['Origins', 'origins'], ['Subspecies', 'subspecies'], ['Groups', 'races'], ['Lives in', 'habitat'], ['Height', 'height'], ['Length', 'length'], ['Mass', 'mass'], ['Skin', 'skincolor'], ['Hair', 'haircolor'], ['Feathers', 'feathercolor'], ['Eyes', 'eyecolor'], ['Known for', 'distinctions'], ['Lifespan', 'lifespan'], ['Diet', 'diet'], ['Languages', 'language'], ['Societies', 'societies']]))}
     ${block('Native to', s.h ? `<p>${places(s.h)}</p>` : '')}${block('Also found on', s.a ? `<p>${places(s.a)}</p>` : '')}
     ${article(s.t, 'Full history and culture')}`, 'species');
 }
@@ -120,7 +120,7 @@ function addToSearch() {
     A.addSearch([
       ...G.regions.flatMap((n, i) => ['C', 'L'].filter(c => LORE.regions.some(r => r.i === i && r.c === c)).map(c => ({ n, c, v: 40, h: 'region rim', label: 'Region of the galaxy', open: () => showRegion(i, c) }))),
       ...LORE.wars.map(w => ({ n: w.n, c: w.c, v: w.v, h: text(w.f), label: `War, ${span(w.y)}`, open: () => showWar(w) })),
-      ...LORE.species.map(s => ({ n: s.n, c: s.c, v: s.v, h: text(s.f), label: `Species${s.f?.planet ? ' from ' + s.f.planet.split('; ')[0] : ''}`, open: () => showSpecies(s) }))
+      ...LORE.species.map(s => ({ n: s.n, c: s.c, v: s.v, h: text(s.f), label: `Species${s.f?.origin ? ' from ' + s.f.origin.split('; ')[0] : ''}`, open: () => showSpecies(s) }))
     ]);
   }).catch(e => console.warn(e.message))), 2500);
 }

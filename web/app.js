@@ -169,7 +169,7 @@ map.on('load', () => {
   add({ id: 'grid-names', type: 'symbol', source: 'gridNames', layout: { ...text, 'text-field': ['get', 'n'], 'text-size': 13 }, paint: { ...halo, 'text-color': '#7fd4ff' } });
   add({ id: 'pts', type: 'symbol', source: 'pts', layout: { 'icon-image': ['get', 'im'], 'icon-allow-overlap': true, 'symbol-sort-key': ['-', 0, ['get', 'r']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['<', ['get', 'r'], 130], .5, .36], 12, ['case', ['==', ['get', 'm'], 1], .6, .95], 15, ['case', ['==', ['get', 'm'], 1], .8, 1.25]] } });
   add({ id: 'names', type: 'symbol', source: 'pts', layout: { ...text, 'text-field': ['get', 'n'], 'symbol-sort-key': ['get', 'r'], 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.1, 'text-justify': 'auto', 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 12, 13, 15] }, paint: { ...halo, 'text-color': '#e6f4fc' } });
-  add({ id: 'battles', type: 'symbol', source: 'battles', layout: { 'icon-image': 'clash', 'icon-allow-overlap': true, 'icon-offset': [15, -15], 'icon-size': 1.05 } });
+  add({ id: 'battles', type: 'symbol', source: 'battles', filter: ['<', ['get', 'k'], ['step', ['zoom'], 30, 8.5, 60, 9.3, 140, 10.2, 9999]], layout: { 'icon-image': 'clash', 'icon-allow-overlap': true, 'icon-offset': [15, -15], 'icon-size': 1.05 } });
   add({ id: 'sel', type: 'circle', source: 'sel', paint: { 'circle-radius': 25, 'circle-color': 'transparent', 'circle-stroke-color': '#ffe81f', 'circle-stroke-width': 2 } });
   ready = true; map.once('idle', () => { $('#loading')?.remove(); say('ready'); setTimeout(startGlobes, 200); background(); }); applyMode(); applyLayers(); setYear(S.y);
   const p = S.sel && pointOf.get(S.sel); if (p) select(p, byTitle.get(S.sel).c, true);
@@ -245,7 +245,7 @@ function drawYear() {
     (now.length ? now.slice(0, 40).map(b => `<button class="ref war" data-battle="${b.i}">${esc(b.n)}</button>`).join('') : heads.length ? '' : '<span class="sub">No dated battles recorded for this year</span>'));
   if (!ready) return;
   const fights = now.map(b => b.i).join();
-  if (fights !== lastFights) { lastFights = fights; map.getSource('battles').setData(fc(now.filter(b => b.at).map(b => ({ type: 'Feature', properties: { b: b.i, n: b.n }, geometry: { type: 'Point', coordinates: LL(b.x, b.z) } })))); }
+  if (fights !== lastFights) { lastFights = fights; map.getSource('battles').setData(fc(now.filter(b => b.at).map((b, k) => ({ type: 'Feature', properties: { b: b.i, n: b.n, k }, geometry: { type: 'Point', coordinates: LL(b.x, b.z) } })))); }
   const c = terrCont(), box = $('#powers');
   if (!T) box.innerHTML = '<p>Faction territories are still being built.</p>';
   else {

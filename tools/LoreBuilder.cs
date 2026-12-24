@@ -59,7 +59,7 @@ public static partial class Builder {
     var home = new Dictionary<Lore, List<string>>(); var also = new Dictionary<Lore, List<string>>();
     foreach (var b in LoadLore(raw, "CelestialBody").OrderByDescending(z => z.P.V)) foreach (var set in new[] { new { k = "species", to = home }, new { k = "otherspecies", to = also } })
       foreach (var l in Links(F(b.P, set.k)).Distinct()) { var s = Pick(spBy, l, b.P.C); if (s == null) continue; List<string> x; if (!set.to.TryGetValue(s, out x)) set.to[s] = x = new List<string>(); x.Add(b.P.Title); }
-    var spKeys = new[] { "designation", "class", "classification", "type", "subspecies", "races", "origins", "planet", "homeworld", "habitat", "height", "length", "mass", "skincolor", "haircolor", "feathercolor", "eyecolor", "distinctions", "lifespan", "diet", "language", "societies" };
+    var spKeys = new[] { "designation", "class", "classification", "type", "subspecies", "races", "origins", "origin", "planet", "homeworld", "habitat", "height", "length", "mass", "skincolor", "haircolor", "feathercolor", "eyecolor", "distinctions", "lifespan", "diet", "language", "societies" };
     var spOut = species.Select(s => {
       List<string> h, a; home.TryGetValue(s, out h); also.TryGetValue(s, out a); int worlds = (h == null ? 0 : h.Count) + (a == null ? 0 : a.Count);
       return (object)new { t = s.P.Title, n = s.P.Name, c = s.P.C.ToString(), f = Fields(s.P, spKeys), img = s.P.Img, d = Paragraphs(s.Body, worlds > 2 ? 2000 : 700), h = h, a = a == null ? null : a.Take(120).ToArray(), v = Math.Round(s.P.V + Math.Min(worlds, 40), 1) };
