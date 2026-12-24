@@ -105,6 +105,6 @@ public static class WikiFetch {
 }
 '@
 $sw = [Diagnostics.Stopwatch]::StartNew()
-[WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region'), $DelayMs, [bool]$Refresh)
+[WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region','War','Campaign','Species'), $DelayMs, [bool]$Refresh)
 "Downloaded $([WikiFetch]::Done) of $([WikiFetch]::Total) batches in $([int]$sw.Elapsed.TotalSeconds)s"
 if ([WikiFetch]::Errors.Count) { "Problems:"; [WikiFetch]::Errors; "Run the script again to retry failed batches."; exit 1 }
