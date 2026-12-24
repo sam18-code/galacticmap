@@ -1,0 +1,110 @@
+# Downloads Wookieepedia articles (CC BY-SA) by infobox template into data\raw.
+# Batches already on disk are skipped, so an interrupted run can simply be restarted.
+# Requests go one at a time with a pause: the wiki blocks faster clients (HTTP 429).
+# Use -Refresh to download everything again.
+param([switch]$Refresh, [int]$DelayMs = 1500)
+$ErrorActionPreference = 'Stop'
+$raw = Join-Path (Split-Path $PSScriptRoot) 'data\raw'
+New-Item -ItemType Directory -Force $raw | Out-Null
+
+Add-Type -ReferencedAssemblies System.Net.Http, System.Web.Extensions -TypeDefinition @'
+using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq;
+using System.Net; using System.Net.Http; using System.Text; using System.Threading; using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+public class RateLimited : Exception { public RateLimited(string m) : base(m) { } }
+public static class WikiFetch {
+  static int DelayMs;
+  const string Api = "https://starwars.fandom.com/api.php";
+  const int KeepChars = 24000; // infobox and lead section
+  static HttpClient http;
+  public static int Done, Total; public static List<string> Errors = new List<string>();
+  static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }; }
+  static Dictionary<string, object> Call(Dictionary<string, string> q) {
+    for (int attempt = 0; ; attempt++) {
+      try {
+        // Built by hand: FormUrlEncodedContent rejects long title lists.
+        var body = string.Join("&", q.Select(k => Uri.EscapeDataString(k.Key) + "=" + Uri.EscapeDataString(k.Value)).ToArray());
+        Thread.Sleep(DelayMs);
+        var res = http.PostAsync(Api, new StringContent(body, Encoding.UTF8, "application/x-www-form-urlencoded")).Result;
+        if ((int)res.StatusCode == 429) {
+          var ra = res.Headers.RetryAfter; var wait = ra != null && ra.Delta.HasValue ? ra.Delta.Value : TimeSpan.FromMinutes(60);
+          throw new RateLimited("The wiki asked us to wait. Run again after " + DateTime.Now.Add(wait).ToString("HH:mm"));
+        }
+        res.EnsureSuccessStatusCode();
+        var d = (Dictionary<string, object>)Js().DeserializeObject(res.Content.ReadAsStringAsync().Result);
+        if (d.ContainsKey("error")) throw new Exception(Js().Serialize(d["error"]));
+        return d;
+      } catch (RateLimited) { throw; }
+      catch (Exception) { if (attempt >= 4) throw; Thread.Sleep(2000 * (attempt + 1)); }
+    }
+  }
+  // Continuation values must be added to the original query each time; keeping old ones loops forever.
+  static Dictionary<string, string> Next(Dictionary<string, string> original, Dictionary<string, object> d) {
+    var q = new Dictionary<string, string>(original);
+    foreach (var k in (Dictionary<string, object>)d["continue"]) q[k.Key] = Convert.ToString(k.Value);
+    return q;
+  }
+  static List<string> Titles(string template) {
+    var list = new List<string>();
+    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"list","embeddedin"},{"einamespace","0"},{"eilimit","500"},{"eititle","Template:" + template} }; var original = q;
+    while (true) {
+      var d = Call(q);
+      foreach (Dictionary<string, object> e in (IEnumerable)((Dictionary<string, object>)d["query"])["embeddedin"]) list.Add((string)e["title"]);
+      if (!d.ContainsKey("continue")) return list;
+      q = Next(original, d);
+    }
+  }
+  static void Batch(List<string> titles, string file) {
+    var pages = new Dictionary<string, Dictionary<string, string>>();
+    var q = new Dictionary<string, string> { {"format","json"},{"action","query"},{"prop","revisions|pageimages"},{"rvprop","content"},{"rvslots","main"},{"piprop","thumbnail"},{"pithumbsize","480"},{"pilimit","50"},{"titles",string.Join("|", titles.ToArray())} }; var original = q;
+    while (true) {
+      var d = Call(q);
+      foreach (Dictionary<string, object> p in ((Dictionary<string, object>)((Dictionary<string, object>)d["query"])["pages"]).Values) {
+        var t = (string)p["title"]; Dictionary<string, string> o;
+        if (!pages.TryGetValue(t, out o)) pages[t] = o = new Dictionary<string, string>();
+        if (p.ContainsKey("thumbnail")) o["img"] = (string)((Dictionary<string, object>)p["thumbnail"])["source"];
+        if (p.ContainsKey("revisions")) {
+          var rev = (Dictionary<string, object>)((object[])p["revisions"])[0];
+          var s = (string)((Dictionary<string, object>)((Dictionary<string, object>)rev["slots"])["main"])["*"];
+          o["text"] = s.Length > KeepChars ? s.Substring(0, KeepChars) : s;
+        }
+      }
+      if (!d.ContainsKey("continue")) break;
+      q = Next(original, d);
+    }
+    int missing = titles.Count(t => !pages.ContainsKey(t) || !pages[t].ContainsKey("text"));
+    if (missing > 0) lock (Errors) Errors.Add(Path.GetFileName(file) + ": " + missing + " pages without text");
+    File.WriteAllText(file + ".tmp", Js().Serialize(pages), new UTF8Encoding(false));
+    File.Move(file + ".tmp", file);
+  }
+  public static void Run(string dir, string[] templates, int delayMs, bool refresh) {
+    DelayMs = delayMs;
+    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; ServicePointManager.DefaultConnectionLimit = 1;
+    http = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip }) { Timeout = TimeSpan.FromSeconds(90) };
+    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "personal-hobby-map/0.1");
+    var jobs = new List<KeyValuePair<string, List<string>>>();
+    foreach (var t in templates) {
+      var listFile = Path.Combine(dir, t + ".titles.txt");
+      if (refresh || !File.Exists(listFile)) {
+        foreach (var f in Directory.GetFiles(dir, t + ".*.json")) File.Delete(f);
+        File.WriteAllLines(listFile, Titles(t).ToArray());
+      }
+      var all = File.ReadAllLines(listFile);
+      for (int i = 0; i < all.Length; i += 50) {
+        var file = Path.Combine(dir, string.Format("{0}.{1:D4}.json", t, i / 50));
+        if (!File.Exists(file)) jobs.Add(new KeyValuePair<string, List<string>>(file, all.Skip(i).Take(50).ToList()));
+      }
+    }
+    Total = jobs.Count;
+    foreach (var j in jobs) {
+      try { Batch(j.Value, j.Key); Interlocked.Increment(ref Done); }
+      catch (RateLimited e) { Errors.Add(e.Message); break; }
+      catch (Exception e) { Errors.Add(Path.GetFileName(j.Key) + ": " + e.GetBaseException().Message); }
+    }
+  }
+}
+'@
+$sw = [Diagnostics.Stopwatch]::StartNew()
+[WikiFetch]::Run($raw, @('CelestialBody','System','Sector','TradeRoute','Battle','Region'), $DelayMs, [bool]$Refresh)
+"Downloaded $([WikiFetch]::Done) of $([WikiFetch]::Total) batches in $([int]$sw.Elapsed.TotalSeconds)s"
+if ([WikiFetch]::Errors.Count) { "Problems:"; [WikiFetch]::Errors; "Run the script again to retry failed batches."; exit 1 }

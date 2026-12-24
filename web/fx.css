@@ -1,0 +1,114 @@
+/* Galactic Atlas: animation layer. fx.js sets .fx-on when motion is wanted and .fx-off when it is not.
+   --fx is the blade colour of the chosen timeline: canon blue, Legends amber, both green. */
+:root { --fx: #8df0a8; --fx-out: cubic-bezier(.16, .84, .3, 1); }
+
+/* Keeps the interface from flashing up before the opening; gives up by itself if fx.js never loads */
+html:not(.fx-on):not(.fx-off) :is(#top, #layers, #time) { animation: fx-wait 2.5s step-end; }
+@keyframes fx-wait { from, 99% { opacity: 0; } }
+
+/* ---------- static parts: these stay with motion off ---------- */
+
+/* The slider is a blade: grip on the left, light up to the chosen year */
+#slider {
+  --t: 18px; --p: 0; --ig: 1; appearance: none; -webkit-appearance: none; height: 26px; padding: 0 0 0 30px; margin: 0; border-radius: 3px;
+  background: linear-gradient(90deg, #0b1118 0 2px, transparent 2px 5px, #0b1118 5px 7px, transparent 7px 10px, #0b1118 10px 12px, transparent 12px) 6px 50% / 14px 10px no-repeat,
+    linear-gradient(#e6eef4, #8c9aa6 35%, #3d4852 80%, #6d7a85) 0 50% / 25px 11px no-repeat, linear-gradient(#fff, #9aa8b3) 25px 50% / 4px 15px no-repeat;
+}
+#slider::-webkit-slider-runnable-track {
+  height: 22px; border-radius: 11px;
+  background: linear-gradient(transparent 15%, color-mix(in srgb, var(--fx) 45%, transparent) 36%, var(--fx) 41%, #fff 46% 54%, var(--fx) 59%, color-mix(in srgb, var(--fx) 45%, transparent) 64%, transparent 85%) 0 0 / calc((var(--t) / 2 + var(--p) * (100% - var(--t))) * var(--ig)) 100% no-repeat,
+    linear-gradient(rgba(127, 212, 255, .3), rgba(127, 212, 255, .3)) 0 50% / 100% 2px no-repeat;
+}
+#slider::-moz-range-track { height: 2px; background: rgba(127, 212, 255, .3); }
+#slider::-moz-range-progress { height: 5px; border-radius: 3px; background: linear-gradient(var(--fx), #fff 40% 60%, var(--fx)); box-shadow: 0 0 8px var(--fx); }
+#slider::-webkit-slider-thumb { -webkit-appearance: none; width: var(--t); height: 22px; border: 0; border-radius: 9px; background: radial-gradient(closest-side, #fff 34%, var(--fx) 52%, transparent); cursor: ew-resize; }
+#slider::-moz-range-thumb { width: var(--t); height: 22px; border: 0; border-radius: 9px; background: radial-gradient(closest-side, #fff 34%, var(--fx) 52%, transparent); cursor: ew-resize; }
+
+/* Continuity switch */
+#cont { position: relative; }
+#cont button[aria-checked=true] { background: var(--fx); border-color: var(--fx); }
+.fx-edge { position: absolute; left: 0; bottom: -6px; width: 100px; height: 3px; transform-origin: 0 50%; pointer-events: none; background: linear-gradient(var(--fx), #fff, var(--fx)); box-shadow: 0 0 9px var(--fx); }
+
+/* Year counter: the dial is drawn over the real <output>, which stays for screen readers and copying */
+.fx-year { position: relative; flex: none; display: grid; }
+.fx-dial { display: none; }
+.fx-on .fx-year #year { color: transparent; }
+.fx-on .fx-dial {
+  position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; user-select: none; font: 400 34px/1 var(--title); color: var(--crawl);
+  -webkit-mask: linear-gradient(transparent 4%, #000 20% 80%, transparent 96%); mask: linear-gradient(transparent 4%, #000 20% 80%, transparent 96%);
+}
+.fx-dial > span { display: block; height: 1em; overflow: visible; white-space: pre; text-align: center; }
+.fx-dial > .d { width: 1ch; }
+.fx-dial span span { display: block; height: 1em; }
+@media (max-width: 900px) { .fx-on .fx-dial { font-size: 26px; } }
+
+/* ---------- motion ---------- */
+.fx-on #panel.on { animation: none; } /* fx.js projects the panel itself */
+
+/* Shared pieces, all out of the way of the pointer */
+.fx-beam, .fx-ghost, .fx-wipe, .fx-lock, .fx-table, .fx-hit, .fx-spark, .fx-name, .fx-blade { position: fixed; pointer-events: none; }
+.fx-beam { z-index: 13; height: 2px; opacity: 0; background: linear-gradient(90deg, transparent, #fff 6% 94%, transparent); box-shadow: 0 0 6px 1px var(--c), 0 0 22px 3px var(--c); }
+.fx-ghost { z-index: 12; opacity: 0; overflow: hidden; padding: 16px 18px; border-color: var(--c); }
+.fx-ghost h2 { margin: 0 34px 0 0; font: 400 38px/1.05 var(--title); color: var(--crawl); }
+.fx-wipe { z-index: 6; top: 0; bottom: 0; left: 0; width: 30vw; opacity: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fx) 20%, transparent)); border-right: 3px solid #fff; filter: drop-shadow(0 0 7px var(--fx)); }
+.fx-wipe.back { background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--fx) 20%, transparent)); border: 0; border-left: 3px solid #fff; }
+
+.fx-lock, .fx-table, .fx-hit { z-index: 6; left: 0; top: 0; width: 0; height: 0; }
+.fx-lock > * { position: absolute; opacity: 0; }
+.fx-lock svg { left: -60px; top: -60px; width: 120px; height: 120px; fill: none; stroke: var(--crawl); stroke-width: 2; filter: drop-shadow(0 0 3px rgba(255, 232, 31, .6)); }
+.fx-lock svg + svg { stroke-width: 1.2; }
+.fx-lock .v { left: 0; top: -100vh; width: 1px; height: 200vh; background: var(--crawl); }
+.fx-lock .h { top: 0; left: -100vw; height: 1px; width: 200vw; background: var(--crawl); }
+
+.fx-table > div { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.fx-table svg { position: absolute; width: var(--s); height: var(--s); left: calc(var(--s) / -2); top: calc(var(--s) / -2); opacity: 0; fill: none; stroke: var(--holo); stroke-width: .5; }
+
+.fx-hit > * { position: absolute; opacity: 0; }
+.fx-hit i { left: -2px; top: -19px; width: 4px; height: 38px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px 2px #ff4a3d, 0 0 12px 3px #ff4a3d; }
+.fx-hit i + i { box-shadow: 0 0 5px 2px #6fb8ff, 0 0 12px 3px #6fb8ff; }
+.fx-hit b { left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid #ffc9a8; }
+.fx-spark { z-index: 40; width: 40px; height: 40px; margin: -20px; opacity: 0; }
+.fx-spark svg { display: block; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--fx)); }
+
+/* A blade lights under a control when the pointer or the keyboard reaches it */
+:is(#eras, #timeRow, #archive, .tabs) button, #cont button { position: relative; }
+:is(#eras, #timeRow, #archive, .tabs) button::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; transform: scaleX(0); transform-origin: 0 50%;
+  background: linear-gradient(90deg, #fff, var(--holo)); box-shadow: 0 0 7px var(--holo);
+}
+:is(#eras, #timeRow, #archive, .tabs) button:is(:hover, :focus-visible)::after { transform: none; }
+#eras button.on::after { background: linear-gradient(90deg, #fff, var(--crawl)); box-shadow: 0 0 7px var(--crawl); transform: none; }
+.fx-on :is(#eras, #timeRow, #archive, .tabs) button::after { transition: transform .18s var(--fx-out); }
+.fx-on .fx-edge { transition: transform .32s cubic-bezier(.6, 0, .2, 1), background-color .3s; }
+.fx-on :focus-visible { animation: fx-focus .16s var(--fx-out); }
+@keyframes fx-focus { from { outline-offset: 8px; } }
+
+@property --ig { syntax: '<number>'; inherits: true; initial-value: 1; }
+.fx-on #slider.fx-ignite { animation: fx-ignite .5s cubic-bezier(.3, .8, .3, 1); }
+@keyframes fx-ignite { from { --ig: 0; } }
+
+/* Lists that open under a control unroll from it */
+.fx-on #results:not([hidden]) { animation: fx-drop .16s var(--fx-out); }
+.fx-on.fx-used #layerBody { animation: fx-drop .2s var(--fx-out); }
+@keyframes fx-drop { from { opacity: .3; transform: translateY(-6px); } }
+.fx-on:not(.fx-fast) #events > .war { animation: fx-war .26s var(--fx-out); }
+.fx-on:not(.fx-fast) #events > .headline { animation: fx-head .34s var(--fx-out); }
+@keyframes fx-war { from { opacity: .45; transform: translateX(14px); } }
+@keyframes fx-head { from { opacity: .45; transform: translateY(8px); } }
+
+/* Two scans where the planet will stand, while its surface is prepared */
+.fx-on .visual { position: relative; overflow: hidden; }
+.fx-on .visual canvas { position: relative; }
+.fx-on .visual::before { content: ''; position: absolute; inset: 0 12%; opacity: 0; border-bottom: 2px solid var(--holo); background: linear-gradient(transparent 60%, rgba(127, 212, 255, .16)); animation: fx-scan .9s ease-in-out .25s 2 alternate; }
+@keyframes fx-scan { from { opacity: 1; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+
+.fx-on #loading::after { content: ''; display: block; width: 180px; height: 2px; margin: 10px auto 0; background: linear-gradient(90deg, transparent, var(--holo), transparent); animation: fx-seek 1.3s ease-in-out infinite alternate; }
+@keyframes fx-seek { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+
+/* Opening */
+.fx-veil { position: fixed; inset: 0; z-index: 60; background: var(--void); }
+.fx-opening #warp { z-index: 61; }
+.fx-name, .fx-blade { z-index: 62; transform-origin: 0 0; }
+.fx-name { top: calc(50% - min(15vw, 120px) - 8px); left: 50%; margin-left: calc(min(15vw, 120px) * -2.09); width: max-content; overflow: hidden; font: 400 min(15vw, 120px)/1 var(--title); color: var(--crawl); white-space: nowrap; }
+.fx-name span { display: block; text-shadow: 0 0 14px rgba(5, 7, 13, .9), 0 0 5px rgba(5, 7, 13, .8); }
+.fx-blade { top: 50%; left: calc(50% - min(35vw, 330px)); width: min(70vw, 660px); height: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px 1px var(--fx), 0 0 24px 4px var(--fx); }

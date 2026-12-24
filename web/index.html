@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galactic Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pathway+Gothic+One&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="fx.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div id="map" aria-label="Galaxy map"></div>
+<canvas id="warp" aria-hidden="true"></canvas>
+<p id="loading" role="status">Charting the galaxy…</p>
+
+<header id="top">
+  <h1>Galactic Atlas</h1>
+  <div id="searchbox">
+    <input id="q" type="search" placeholder="Planet, species, landmark, sector…" aria-label="Search the galaxy" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results">
+    <div id="results" role="listbox" hidden></div>
+  </div>
+  <div id="cont" role="radiogroup" aria-label="Continuity">
+    <button data-m="B" role="radio">Both</button><button data-m="C" role="radio"><i class="mk c"></i>Canon</button><button data-m="L" role="radio"><i class="mk l"></i>Legends</button>
+  </div>
+</header>
+
+<aside id="layers" class="holo">
+  <button id="layersToggle" aria-expanded="true">Map layers</button>
+  <div id="layerBody">
+    <label><input type="checkbox" data-layer="territory" checked> Who controlled what</label>
+    <label><input type="checkbox" data-layer="tilt"> 3D territories</label>
+    <label><input type="checkbox" data-layer="battles" checked> Battles this year</label>
+    <label><input type="checkbox" data-layer="lanes" checked> Hyperspace lanes</label>
+    <label><input type="checkbox" data-layer="regions" checked> Regions and rims</label>
+    <label><input type="checkbox" data-layer="sectors"> Sector boundaries</label>
+    <label><input type="checkbox" data-layer="grid"> Galactic grid</label>
+    <div id="key"><span><i class="mk c"></i>Canon</span><span><i class="mk l"></i>Legends</span><span><i class="mk b"></i>In both</span></div>
+    <div id="powers"></div>
+    <button id="about" class="link">How this map was made</button>
+  </div>
+</aside>
+
+<aside id="panel" class="holo" hidden></aside>
+
+<footer id="time" class="holo">
+  <div id="eras"></div>
+  <div id="timeRow">
+    <button id="play" aria-label="Play through time">▶</button>
+    <button id="prev" aria-label="Previous year">−</button>
+    <output id="year"></output>
+    <button id="next" aria-label="Next year">+</button>
+    <input id="slider" type="range" min="0" max="10000" aria-label="Year">
+    <form id="jump"><input id="yearIn" placeholder="19 BBY" aria-label="Go to year"><button>Go</button></form>
+  </div>
+  <div id="events"></div>
+</footer>
+
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="data.js"></script>
+<script src="factions.js"></script>
+<script src="territory.js"></script>
+<script src="globe.js"></script>
+<script src="fx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

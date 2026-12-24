@@ -1,0 +1,4 @@
+# Raw wiki downloads: large, and tools\fetch.ps1 can get them again
+/data/raw/
+# Plain backup copies
+/backups/
