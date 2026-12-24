@@ -2,3 +2,6 @@
 /data/raw/
 # Plain backup copies
 /backups/
+# The user's own sound files
+/web/sounds/*
+!/web/sounds/README.txt

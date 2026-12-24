@@ -7,7 +7,7 @@ public class AtlasServer {
   class Entry { public string Tag; public byte[] Raw, Zip; }
   static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
     { ".html", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".json", "application/json" },
-    { ".png", "image/png" }, { ".jpg", "image/jpeg" }, { ".svg", "image/svg+xml" }, { ".woff2", "font/woff2" } };
+    { ".png", "image/png" }, { ".jpg", "image/jpeg" }, { ".svg", "image/svg+xml" }, { ".wav", "audio/wav" }, { ".mp3", "audio/mpeg" }, { ".ogg", "audio/ogg" }, { ".woff2", "font/woff2" } };
   readonly Dictionary<string, Entry> cache = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
   readonly string root; readonly HttpListener listener = new HttpListener();
   public AtlasServer(string folder, int port) { root = Path.GetFullPath(folder).TrimEnd('\\'); listener.Prefixes.Add("http://localhost:" + port + "/"); }
@@ -26,13 +26,18 @@ public class AtlasServer {
     var info = new FileInfo(file); string tag = "\"" + info.LastWriteTimeUtc.Ticks.ToString("x") + "-" + info.Length.ToString("x") + "\""; Entry e;
     lock (cache) if (cache.TryGetValue(file, out e) && e.Tag == tag) return e;
     e = new Entry { Tag = tag, Raw = File.ReadAllBytes(file) }; string type; Types.TryGetValue(info.Extension, out type);
-    if (type != null && !type.StartsWith("image/p") && !type.StartsWith("image/j") && !type.StartsWith("font") && e.Raw.Length > 1000)
+    if (type != null && !type.StartsWith("image/p") && !type.StartsWith("image/j") && !type.StartsWith("font") && !type.StartsWith("audio") && e.Raw.Length > 1000)
       using (var m = new MemoryStream()) { using (var z = new GZipStream(m, CompressionLevel.Fastest)) z.Write(e.Raw, 0, e.Raw.Length); e.Zip = m.ToArray(); }
     lock (cache) cache[file] = e; return e;
   }
   void Answer(HttpListenerContext c) {
     var path = Uri.UnescapeDataString(c.Request.Url.AbsolutePath).TrimStart('/'); if (path == "" || path.EndsWith("/")) path += "index.html";
     var file = Path.GetFullPath(Path.Combine(root, path)); var r = c.Response;
+    if (path == "sounds/list.json") { // the names of the user's own sound files
+      var names = new List<string>(); var dir = Path.Combine(root, "sounds");
+      if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir)) { string kind; if (Types.TryGetValue(Path.GetExtension(f), out kind) && kind.StartsWith("audio")) names.Add("\"" + Path.GetFileName(f).Replace("\"", "") + "\""); }
+      var list = System.Text.Encoding.UTF8.GetBytes("[" + string.Join(",", names.ToArray()) + "]"); r.ContentType = "application/json"; r.Headers["Cache-Control"] = "no-store"; r.OutputStream.Write(list, 0, list.Length); return;
+    }
     if (!file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) { r.StatusCode = 404; return; }
     var e = Load(file); string type; r.ContentType = Types.TryGetValue(Path.GetExtension(file), out type) ? type : "application/octet-stream";
     r.Headers["Cache-Control"] = "no-cache"; r.Headers["ETag"] = e.Tag; r.Headers["Vary"] = "Accept-Encoding"; // the browser keeps its copy but asks each time
