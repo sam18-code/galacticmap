@@ -3,8 +3,8 @@
 'use strict';
 const A = window.Atlas, G = window.GALAXY, map = window.atlasMap; if (!A || !map) return;
 const { esc, block, yearName } = A, $ = s => document.querySelector(s), byTitle = new Map(G.ents.map(e => [e.t, e]));
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, small = () => innerWidth <= 900, LL = e => [(e.x - 12) * .1, -(e.y - 11) * .1];
-const pad = () => small() ? { top: 60, bottom: innerHeight * .5, left: 0, right: 0 } : { top: 70, bottom: 160, left: 240, right: 410 };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, LL = e => [(e.x - 12) * .1, -(e.y - 11) * .1];
+const pad = View.pad;
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), base = t => t.replace(/\/Legends$/, '');
 
 /* ---------- data ---------- */
@@ -48,7 +48,7 @@ const need = f => load().then(f).catch(e => { console.warn(e.message); });
 /* ---------- the path on the map ---------- */
 const fc = f => ({ type: 'FeatureCollection', features: f });
 function layers() {
-  if (map.getSource('walk')) return; const above = map.getLayer('pts') ? 'pts' : undefined, font = map.getLayoutProperty('names', 'text-font');
+  if (map.getSource('walk')) return; const above = map.getLayer('pts') ? 'pts' : undefined, font = map.getLayer('names') && map.getLayoutProperty('names', 'text-font');
   map.addSource('walk', { type: 'geojson', data: fc([]) }); map.addSource('walkAt', { type: 'geojson', data: fc([]) });
   map.addLayer({ id: 'walk-line', type: 'line', source: 'walk', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff8bd0', 'line-width': 2, 'line-opacity': .75, 'line-dasharray': [3, 1.5] } }, above);
   map.addLayer({ id: 'walk-now', type: 'circle', source: 'walkAt', paint: { 'circle-radius': 22, 'circle-color': '#ff8bd0', 'circle-opacity': .22, 'circle-stroke-color': '#ff8bd0', 'circle-stroke-width': 2 } }, above);

@@ -40,7 +40,7 @@ html:not(.fx-on):not(.fx-off) :is(#top, #layers, #time) { animation: fx-wait 2.5
 .fx-dial > span { display: block; height: 1em; overflow: visible; white-space: pre; text-align: center; }
 .fx-dial > .d { width: 1ch; }
 .fx-dial span span { display: block; height: 1em; }
-@media (max-width: 900px) { .fx-on .fx-dial { font-size: 26px; } }
+@media (max-width: 900px), (max-height: 500px) { .fx-on .fx-dial { font-size: 26px; } }
 
 /* ---------- motion ---------- */
 .fx-on #panel.on { animation: none; } /* fx.js projects the panel itself */

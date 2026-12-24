@@ -4,7 +4,7 @@
 'use strict';
 const G = window.GALAXY, $ = s => document.querySelector(s);
 const FACTIONS = window.FACTIONS || [], ERAS = window.ERAS || [], EVENTS = window.EVENTS || [], T = window.Territory;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, small = () => innerWidth <= 900;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const LL = (x, y) => [(x - 12) * .1, -(y - 11) * .1];
 const base = t => t.replace(/\/Legends$/, '');
@@ -130,7 +130,7 @@ for (let i = 0; i <= 24; i++) {
 }
 const src = d => ({ type: 'geojson', data: d }), FONT = ['Barlow'];
 const map = window.atlasMap = new maplibregl.Map({
-  container: 'map', bounds: [LL(1.5, 21.5), LL(21.5, .8)], fitBoundsOptions: { padding: small() ? { top: 110, bottom: 130, left: 5, right: 5 } : { top: 60, bottom: 150, left: 20, right: 20 } }, minZoom: 6, maxZoom: 17, maxPitch: 65, attributionControl: false, renderWorldCopies: false,
+  container: 'map', bounds: [LL(1.5, 21.5), LL(21.5, .8)], fitBoundsOptions: { padding: View.start() }, pixelRatio: Math.min(devicePixelRatio || 1, 2), minZoom: 6, maxZoom: 17, maxPitch: 65, attributionControl: false, renderWorldCopies: false,
   style: { version: 8, sources: {}, layers: [], transition: { duration: 250 } }
 });
 const LAYERS = {
@@ -321,12 +321,13 @@ function theGlobe() {
 }
 function openPanel(html, kind) {
   const at = panel.contains(document.activeElement) ? [...panel.querySelectorAll('.tabs button')].indexOf(document.activeElement) : -1; // the canon / Legends tab in use
-  request++; globe?.stop(); panel.hidden = false; panel.innerHTML = '<button class="close" aria-label="Close" data-close>✕</button>' + html;
+  request++; globe?.stop(); panel.hidden = false; if (View.sheet() || View.short()) fold(false);
+  panel.innerHTML = '<button class="grip" aria-label="Make taller or shorter"></button><button class="close" aria-label="Close" data-close>✕</button>' + html;
   if (at >= 0) panel.querySelectorAll('.tabs button')[at]?.focus({ preventScroll: true });
   panel.scrollTop = 0; panel.classList.remove('on'); void panel.offsetWidth; panel.classList.add('on'); say('panel', { kind });
 }
-function closePanel() { request++; globe?.stop(); panel.hidden = true; S.sel = null; say('close'); if (ready) map.getSource('sel').setData(fc([])); saveHash(); }
-const pad = () => small() ? { top: 60, bottom: innerHeight * .5, left: 0, right: 0 } : { top: 70, bottom: 160, left: 240, right: 410 };
+function closePanel() { request++; globe?.stop(); panel.hidden = true; panel.classList.remove('tall'); S.sel = null; say('close'); if (ready) map.getSource('sel').setData(fc([])); saveHash(); }
+const pad = View.pad;
 function fly(x, y, zoom) {
   if (x == null || !ready) return; const c = map.getCenter(), to = LL(x, y), far = Math.hypot(c.lng - to[0], c.lat - to[1]) > .25;
   if (far && say('jump')) warp(); map.flyTo({ center: to, zoom: Math.max(zoom, Math.min(map.getZoom(), 13)), padding: pad(), duration: calm ? 0 : far ? 1700 : 700 });
@@ -512,9 +513,10 @@ function saveHash() { clearTimeout(hashT); hashT = setTimeout(() => history.repl
 
 /* ---------- events ---------- */
 const tip = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'tip', hidden: true }));
-const under = pt => { const L = ['battles', 'pts', 'names', 'lanes', ...(window.Pages ? ['region-names'] : []), 'sector-hit', 'terr-3d', 'terr-fill', ...(window.Pages ? ['region-fill'] : [])].filter(l => map.getLayer(l)); return map.queryRenderedFeatures([[pt.x - 5, pt.y - 5], [pt.x + 5, pt.y + 5]], { layers: L }).sort((a, b) => L.indexOf(a.layer.id) - L.indexOf(b.layer.id))[0]; };
+const under = (pt, r = 5) => { const L = ['battles', 'pts', 'names', 'lanes', ...(window.Pages ? ['region-names'] : []), 'sector-hit', 'terr-3d', 'terr-fill', ...(window.Pages ? ['region-fill'] : [])].filter(l => map.getLayer(l)); return map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: L }).map(f => [L.indexOf(f.layer.id), f.geometry.type === 'Point' ? gap(f, pt) : 0, f]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]?.[2]; };
+const gap = (f, pt) => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - pt.x, q.y - pt.y); };
 let pointer = null, looking = 0;
-map.on('mousemove', e => { pointer = e; if (!looking) looking = requestAnimationFrame(lookUnder); }); // at most once per frame, and not while the map is moving
+map.on('mousemove', e => { if (View.touch()) return; pointer = e; if (!looking) looking = requestAnimationFrame(lookUnder); }); // at most once per frame, and not while the map is moving
 function lookUnder() {
   looking = 0; const e = pointer; if (!ready || !e) return; if (map.isMoving()) { tip.hidden = true; return; } const f = under(e.point); map.getCanvas().style.cursor = f && !f.layer.id.startsWith('terr') ? 'pointer' : ''; tip.hidden = !f; if (!f) return; const q = f.properties;
   tip.innerHTML = f.source === 'pts' ? `<b>${esc(q.n)}</b>${CNAME[q.c]}` : f.source === 'battles' ? `<b>${esc(q.n)}</b>Battle` : f.source === 'lanes' ? `<b>${esc(q.n)}</b>Hyperspace lane, ${CNAME[q.c]}` : f.source === 'sectors' ? `<b>${esc(q.n)}</b>Sector` : f.source.startsWith('region') ? `<b>${esc(q.n)}</b>Region of the galaxy` : `<b>${esc(q.name)}</b>Held ${q.worlds} known systems in ${yearName(S.y)} (estimate)`;
@@ -522,7 +524,7 @@ function lookUnder() {
 }
 map.on('mouseout', () => { pointer = null; tip.hidden = true; });
 map.on('click', e => {
-  if (!ready) return; const f = under(e.point); if (!f) return; const q = f.properties;
+  if (!ready) return; const f = under(e.point) || View.touch() && under(e.point, 16); if (!f) return; const q = f.properties;
   if (f.source === 'pts') select(P[q.i]); else if (f.source === 'battles') openBattle(G.battles[q.b]); else if (f.source === 'lanes') openRoute(G.routes[q.i]); else if (f.source === 'sectors') openSector(G.sectorShapes[f.id]); else if (f.source === 'terr') openFaction(q.id, terrCont()); else if (f.source.startsWith('region')) window.Pages?.region(q.i, q.c);
 });
 map.on('error', e => console.error('Map:', e.error?.message || e));
@@ -544,13 +546,13 @@ $('#q').addEventListener('keydown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden && document.activeElement !== $('#q')) closePanel(); });
 $('#layers').addEventListener('change', e => { if (!ready) return; e.target.dataset.layer === 'tilt' ? setTilt() : applyLayers(); });
 const fold = open => { $('#layerBody').hidden = !open; $('#layersToggle').setAttribute('aria-expanded', open); };
-$('#layersToggle').onclick = () => fold($('#layerBody').hidden); if (small()) fold(false);
+$('#layersToggle').onclick = () => fold($('#layerBody').hidden); if (View.compact()) fold(false);
 $('#about').onclick = openAbout; $('#play').onclick = () => play(!playing);
 $('#prev').onclick = () => { play(false); setYear(S.y - 1); }; $('#next').onclick = () => { play(false); setYear(S.y + 1); };
 $('#slider').oninput = e => { play(false); setYear(fromSlider(+e.target.value)); };
-$('#jump').onsubmit = e => { e.preventDefault(); const m = $('#yearIn').value.match(/^\s*([\d,]+)\s*(bby|aby)?\s*$/i); $('#yearIn').setCustomValidity(m ? '' : 'Type a year such as 19 BBY or 4 ABY'); if (m) { play(false); setYear(+m[1].replace(/,/g, '') * (/bby/i.test(m[2] || '') ? -1 : 1)); } else $('#yearIn').reportValidity(); };
+$('#jump').onsubmit = e => { e.preventDefault(); const m = $('#yearIn').value.match(/^\s*([\d,]+)\s*(bby|aby)?\s*$/i); $('#yearIn').setCustomValidity(m ? '' : 'Type a year such as 19 BBY or 4 ABY'); if (m) { $('#yearIn').blur(); play(false); setYear(+m[1].replace(/,/g, '') * (/bby/i.test(m[2] || '') ? -1 : 1)); } else $('#yearIn').reportValidity(); };
 $('#yearIn').oninput = () => $('#yearIn').setCustomValidity('');
-let resized = 0; addEventListener('resize', () => { cancelAnimationFrame(resized); resized = requestAnimationFrame(drawStars); }); drawStars(); applyMode(); setYear(S.y);
+let resized = 0, upright = View.sheet(); addEventListener('resize', () => { if (upright !== View.sheet()) { upright = !upright; if (View.compact()) fold(false); if (!panel.hidden && ready) map.easeTo({ padding: pad(), duration: 300 }); } cancelAnimationFrame(resized); resized = requestAnimationFrame(drawStars); }); drawStars(); applyMode(); setYear(S.y);
 
 /* ---------- for pages.js: war, region and species pages ---------- */
 const battleNo = new Map(G.battles.map(b => [b.t, b.i]));

@@ -1,4 +1,5 @@
-:root { color-scheme: dark;
+:root { color-scheme: dark; --time: 124px; --edge: 16px;
+  --l: max(var(--edge), env(safe-area-inset-left)); --r: max(var(--edge), env(safe-area-inset-right)); --b: max(var(--edge), env(safe-area-inset-bottom)); /* clear of notches and home bars */
   --void: #05070d; --holo: #7fd4ff; --holo-dim: #4a86a8; --line: rgba(127, 212, 255, .28);
   --glass: rgba(6, 16, 28, .96); --text: #d9ecf7; --muted: #8fb0c4; --crawl: #ffe81f;
   --canon: #62c8ff; --legends: #ffb347; --both: #8df0a8;
@@ -45,7 +46,7 @@ h1 { margin: 0; font: 400 34px/1 var(--title); color: var(--crawl); white-space:
 .mk.b { border-color: var(--legends) var(--legends) var(--canon) var(--canon); transform: rotate(45deg); }
 #cont button[aria-checked=true] .mk { filter: brightness(.45); }
 
-#layers { top: 74px; left: 16px; width: 226px; padding: 10px 14px 14px; max-height: calc(100vh - 230px); overflow: auto; }
+#layers { top: 74px; left: var(--l); width: 226px; padding: 10px 14px 14px; max-height: calc(100dvh - 74px - var(--time) - var(--b) - 12px); overflow: auto; }
 #layersToggle { width: 100%; border: 0; padding: 0; text-align: left; font: 600 16px var(--cond); color: var(--holo); }
 #layersToggle:hover { background: none; }
 #layers label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
@@ -57,7 +58,7 @@ input[type=checkbox] { accent-color: var(--holo); width: 15px; height: 15px; }
 .link { border: 0; padding: 0; margin-top: 10px; color: var(--holo); text-decoration: underline; }
 .link:hover { background: none; }
 
-#panel { top: 74px; right: 16px; width: 390px; bottom: 164px; overflow: auto; padding: 16px 18px 28px; }
+#panel { top: 74px; right: var(--r); width: 390px; bottom: calc(var(--time) + var(--b) + 10px); overscroll-behavior: contain; overflow: auto; padding: 16px 18px 28px; }
 #panel.on { animation: holo-in .45s steps(9); }
 @keyframes holo-in { 0% { opacity: 0; transform: scaleY(.02); } 45% { opacity: .5; transform: none; } 60% { opacity: .25; } 100% { opacity: 1; } }
 #panel h2 { margin: 0 34px 2px 0; font: 400 38px/1.05 var(--title); color: var(--crawl); overflow-wrap: anywhere; }
@@ -65,7 +66,8 @@ input[type=checkbox] { accent-color: var(--holo); width: 15px; height: 15px; }
 #panel h4 { margin: 14px 0 4px; font: 600 15px var(--cond); }
 #panel p { margin: 8px 0; }
 .sub, .note { color: var(--muted); font-size: 13px; }
-.close { position: absolute; top: 14px; right: 18px; width: 30px; height: 30px; padding: 0; z-index: 2; }
+.close { position: sticky; float: right; top: 0; width: 30px; height: 30px; padding: 0; z-index: 3; background: var(--glass); }
+.grip { display: none; }
 .tag { display: inline-flex; align-items: center; border: 1px solid; border-radius: 3px; padding: 1px 8px; font: 600 14px var(--cond); }
 .tag.c { color: var(--canon); } .tag.l { color: var(--legends); } .tag.b { color: var(--both); }
 .tabs { display: flex; margin: 12px 0; }
@@ -91,7 +93,7 @@ summary { cursor: pointer; color: var(--holo); }
 .row > .ref:first-child { flex: 0 0 104px; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 6px; }
 
-#time { left: 16px; right: 16px; bottom: 14px; padding: 10px 18px 12px; }
+#time { left: var(--l); right: var(--r); bottom: var(--b); padding: 10px 18px 12px; }
 #eras { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
 #eras button { white-space: nowrap; font: 500 15px var(--cond); padding: 2px 10px; }
 #eras button.on { border-color: var(--crawl); color: var(--crawl); }
@@ -110,17 +112,80 @@ summary { cursor: pointer; color: var(--holo); }
 #tip { position: fixed; z-index: 15; pointer-events: none; padding: 5px 10px; background: #07131f; border: 1px solid var(--line); font-size: 13px; max-width: 260px; }
 #tip b { display: block; font-size: 15px; }
 
-@media (max-width: 900px) {
-  h1 { font-size: 26px; }
-  #top { gap: 10px; flex-wrap: wrap; padding: 10px; }
+/* ---------- screen sizes: view.js uses the same rules ---------- */
+
+/* Big desktop screens */
+@media (min-width: 1800px) { html, body { font-size: 16px; } #panel { width: 460px; } #layers { width: 250px; } .visual { height: 320px; } }
+
+/* Tablets on their side, small laptops */
+@media (max-width: 1200px) { #panel { width: 350px; } #searchbox { flex-shrink: 1; } #top { gap: 14px; } }
+
+/* Upright phones and tablets: details are a sheet above the timeline */
+@media (max-width: 900px) and (orientation: portrait) {
+  :root { --edge: 10px; }
+  h1 { font-size: 28px; }
+  #top { gap: 10px; flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top)) var(--r) 10px var(--l); }
   #searchbox { order: 3; flex: 1 0 100%; }
   #cont { margin-left: auto; }
-  #cont button, #q { height: 36px; }
-  #cont button { padding: 4px 7px; }
-  #layers { top: 108px; left: 10px; width: 200px; }
-  #panel { top: auto; left: 10px; right: 10px; width: auto; height: 52vh; bottom: 10px; z-index: 12; }
-  #time { left: 10px; right: 10px; bottom: 10px; padding: 8px 12px; }
-  #jump { display: none; }
+  #layers { top: calc(108px + env(safe-area-inset-top)); z-index: 13; max-height: calc(100dvh - 120px - env(safe-area-inset-top) - var(--time) - var(--b)); }
+  #panel { top: auto; left: var(--l); width: auto; height: 42dvh; z-index: 12; padding-top: 6px; }
+  #panel.tall { height: calc(100dvh - 124px - env(safe-area-inset-top) - var(--time) - var(--b)); }
+  .grip { display: block; position: sticky; top: -6px; z-index: 2; width: 96px; height: 24px; margin: 0 auto -8px; padding: 0; border: 0; touch-action: none; }
+  .grip::before { content: ''; display: block; width: 44px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--holo-dim); }
+  .grip:hover { background: none; }
+  #time { padding: 8px 12px; }
   #year { font-size: 26px; min-width: 96px; }
 }
+@media (max-width: 600px) and (orientation: portrait) {
+  h1 { font-size: 24px; }
+  #cont button { padding: 4px 7px; }
+  .visual { height: 200px; }
+  #timeRow { flex-wrap: wrap; }
+  #slider { order: 9; flex: 1 0 100%; } /* a row of its own */
+  #jump { flex: 1; min-width: 0; } #jump input { width: 100%; height: 40px; } #jump button { display: none; } /* the keyboard has its own Go key */
+  body:has(#panel:not([hidden])) :is(#eras, #events, #slider) { display: none; } /* leaves more of the map in view */
+}
+@media (max-width: 359px) { h1 { font-size: 18px; } #cont .mk { display: none; } #timeRow { gap: 5px; } #year { min-width: 80px; } }
+
+/* Phones on their side: one thin row above, one below, details on the right */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --edge: 10px; --side: min(46vw, 360px); }
+  h1 { font-size: 24px; }
+  #top { gap: 12px; padding: 6px var(--r) 6px var(--l); }
+  #searchbox { flex: 1 1 200px; }
+  #cont { margin-left: auto; }
+  #layers { top: 54px; max-height: calc(100dvh - 60px - var(--b)); z-index: 13; }
+  #panel { top: 54px; bottom: var(--b); width: var(--side); padding: 12px 14px 20px; }
+  #panel h2 { font-size: 30px; }
+  .visual { height: 180px; }
+  #time { padding: 6px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  #eras { padding-bottom: 4px; min-width: 0; }
+  #events { order: 1; margin: 0; min-width: 0; }
+  #timeRow { order: 2; grid-column: 1 / -1; min-width: 0; }
+  #year { font-size: 26px; min-width: 96px; }
+  #jump { display: none; }
+  #timeRow { gap: 6px; } #slider { min-width: 40px; }
+  body:has(#panel:not([hidden])) #time { right: calc(var(--side) + var(--r) + 10px); }
+  body:has(#panel:not([hidden])) :is(#eras, #events) { display: none; }
+}
+:is(#panel, #layers, #results, #time)::-webkit-scrollbar { width: 8px; }
+
+/* Fingers: bigger targets, and text boxes large enough that iPhones do not zoom in on them */
+@media (hover: none), (pointer: coarse) {
+  button { min-height: 36px; }
+  #q, #yearIn, #panel input, #panel select { font-size: 16px; }
+  #timeRow button { min-width: 40px; height: 40px; }
+  #slider { --t: 26px !important; height: 40px !important; }
+  #layers label { min-height: 38px; }
+  #layersToggle { min-height: 30px; }
+  .link { min-height: 38px; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  .close { width: 40px; height: 40px; }
+  .hit { padding: 11px 12px; }
+  .ref { min-height: 0; padding: 3px 0; }
+  #events { height: 34px; align-items: center; }
+  #eras button { min-height: 34px; padding: 2px 12px; }
+  .grip { min-height: 24px; }
+}
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) { #timeRow button { height: 36px; } #events { height: 34px; } #layersToggle { min-height: 26px; } }
 @media (prefers-reduced-motion: reduce) { #panel.on { animation: none; } }

@@ -5,8 +5,8 @@ const A = window.Atlas, G = window.GALAXY, map = window.atlasMap; if (!A || !map
 const { esc, yearName } = A, $ = s => document.querySelector(s), LY = 4890; // a grid square is about 1,500 parsecs across
 const OFF = 3, SWITCH = .05, HOSTILE = 8; // cost of leaving the lanes, changing lane, and crossing territory to be avoided
 const base = t => t.replace(/\/Legends$/, ''), plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").trim();
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, small = () => innerWidth <= 900;
-const LL = (x, y) => [(x - 12) * .1, -(y - 11) * .1], pad = () => small() ? { top: 60, bottom: innerHeight * .5, left: 0, right: 0 } : { top: 70, bottom: 160, left: 240, right: 410 };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LL = (x, y) => [(x - 12) * .1, -(y - 11) * .1], pad = View.pad;
 const mode = () => A.state.m || 'B', dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const byTitle = new Map(G.ents.map(e => [e.t, e]));
 

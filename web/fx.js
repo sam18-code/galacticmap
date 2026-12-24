@@ -328,7 +328,7 @@ if (live && !document.hidden && store('sessionStorage', 'atlas-seen') !== '1') {
 const panel = $('#panel'); let isOpen = false, tabbed = 0, tint = COLOR.holo;
 addEventListener('click', e => { const t = e.target.closest?.('[data-tab]'); if (t) { tabbed = t.dataset.tab === 'L' ? 1 : -1; setTimeout(() => { tabbed = 0; }); } }, true);
 function destination() { // where the app's camera will put the target: the middle of the free part of the map
-  const w = innerWidth, h = innerHeight; return small() ? [.5, (60 + h * .5) / 2 / h] : [(240 + w - 410) / 2 / w, (70 + h - 160) / 2 / h];
+  const w = innerWidth, h = innerHeight; const p = View.pad(); return [(p.left + w - p.right) / 2 / w, (p.top + h - p.bottom) / 2 / h];
 }
 const on = {
   ready() { battles(); opening?.ready(); if (live) (window.requestIdleCallback || setTimeout)(() => stars.init()); }, // so the first jump starts without a hitch
