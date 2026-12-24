@@ -270,7 +270,7 @@ const plain = s => { s = s.toLowerCase(); return /[^\x00-\x5f\x61-\x7f]/.test(s)
 // Names can be searched at once; the texts join in as soon as they have all arrived.
 let INDEX = null, deep = false, last = null, joined = 0; // joined: how many of the three later lists (wars and species, characters, landmarks) are in
 async function addSearch(items) { // from pages.js: { n: name, c: continuity, v: weight, h: more text to search, label: second line, open() }
-  const all = index(), ready = []; await slices(items.length, i => { const x = items[i]; ready.push({ x, c: x.c, n: plain(x.n), v: x.v || 0, h: plain(x.h || '') }); });
+  const all = index(), ready = []; await slices(items.length, i => { const x = items[i]; ready.push({ x, c: x.c, n: plain(x.n), v: x.v || 0, h: plain(x.h || ''), a: x.a ? plain('|' + x.a.join('|') + '|') : '' }); }); // a: other names, as |one|two|
   for (const it of ready) all.push(it); joined++; last = null; if (!$('#results').hidden && cur === 0) showHits();
 }
 const index = () => INDEX ||= [
@@ -291,16 +291,16 @@ function search(q) {
   const from = deep && last && last.m === S.m && full.startsWith(last.full) ? last.found : index(), found = [], out = []; let least = -1;
   for (const it of from) {
     if (!inMode(it.c)) continue; let s = 0, ok = true;
-    for (const t of w) { if (it.n.includes(t)) s += 30; else if (it.h.includes(t)) s += 6; else { ok = false; break; } }
+    for (const t of w) { if (it.n.includes(t) || it.a && it.a.includes(t)) s += 30; else if (it.h.includes(t)) s += 6; else { ok = false; break; } }
     if (!ok) continue;
-    if (it.n === full) s += 200; else if (it.n.startsWith(full)) s += 90; else if (it.h.includes(full)) s += 14;
+    if (it.n === full || it.a && it.a.includes('|' + full + '|')) s += 200; else if (it.n.startsWith(full) || it.a && it.a.includes('|' + full)) s += 90; else if (it.h.includes(full)) s += 14;
     found.push(it); s += Math.min(it.v, 40) * .8; if (out.length === 40 && s <= least) continue; // keep just the best 40, in order
     let at = out.length; while (at && out[at - 1][0] < s) at--; out.splice(at, 0, [s, it]); if (out.length > 40) out.pop(); least = out[out.length - 1][0];
   }
   last = { m: S.m, full, found }; return out.map(o => o[1]);
 }
 function why(it, q) {
-  if (it.x) return it.x.label || ''; if (it.f) return 'Faction'; if (it.r) return 'Hyperspace lane'; if (it.s) return 'Sector'; if (it.b) return `Battle, ${it.b.dt || (it.b.y ? yearName(it.b.y[0]) : 'date unknown')}`;
+  if (it.x) { const t = plain(q).trim(), also = it.a && !it.n.includes(t) && it.x.a.find(n => plain(n).includes(t)); return (it.x.label || '') + (also ? `, also called ${also}` : ''); } if (it.f) return 'Faction'; if (it.r) return 'Hyperspace lane'; if (it.s) return 'Sector'; if (it.b) return `Battle, ${it.b.dt || (it.b.y ? yearName(it.b.y[0]) : 'date unknown')}`;
   const w = plain(q).split(/\s+/).filter(Boolean), es = [it.p.C, it.p.L].filter(Boolean);
   if (!w.every(t => it.n.includes(t))) for (const e of es) for (const k in FIELD_NAMES) for (const part of (e.f[k] || '').split('; ')) if (w.some(t => plain(part).includes(t))) return `${FIELD_NAMES[k]}: ${part}`;
   const e = es[0]; return [e.k[0].toUpperCase() + e.k.slice(1), e.s, G.regions[e.r], it.p.x == null ? 'not on the map' : ''].filter(Boolean).join(', ');
@@ -398,7 +398,7 @@ function openSector(s) {
 /* ---------- powers ---------- */
 // Words that mean this power in headline events, where its full name is rarely used. Checked only within its own years.
 const SPOKEN = { republic: /\bRepublic\b/, empire: /\bEmpire\b|Imperial|Death Star/, rebels: /Rebel|\bAlliance\b/, cis: /Separatist/, vong: /Vong/, hutts: /Hutt/, mandalorians: /Mandalor/, jedi: /Jedi/, newjedi: /Jedi/, resistance: /Resistance/, sith: /Sith/, newsith: /Sith/, oldsith: /Sith/, brotherhood: /Sith|Brotherhood/, revan: /Revan|Malak/, neocrusaders: /Mandalor/, infinite: /Rakata/, eternal: /Zakuul|Eternal/, krayt: /Krayt|Sith/, thrawn: /Thrawn/, alliance: /Galactic Alliance/, xim: /Xim/ };
-const ARTICLES = { rebels: 'Alliance to Restore the Republic', vong: 'Yuuzhan Vong empire', hutts: 'Hutt Clan', mandalorians: 'Mandalorian', corporate: 'Corporate Sector Authority', alliance: 'Galactic Federation of Free Alliances', oldsith: 'Sith Empire', guilds: 'Trade Federation', syndicates: 'Black Sun', senex: 'Ancient Houses', holdouts: 'Separatist holdouts', warlords: 'Imperial warlord', tion: 'Tion Hegemony', sithlords: 'New Sith Wars', newsith: 'New Sith Wars', resistance: 'Resistance' };
+const ARTICLES = { exarkun: 'Sith Empire (Exar Kun)/Legends', krayt: "Darth Krayt's Galactic Empire", huttsL: 'Grand Hutt Council/Legends', rebels: 'Alliance to Restore the Republic', vong: 'Yuuzhan Vong empire', hutts: 'Hutt Clan', mandalorians: 'Mandalorian', corporate: 'Corporate Sector Authority', alliance: 'Galactic Federation of Free Alliances', oldsith: 'Sith Empire', guilds: 'Trade Federation', syndicates: 'Black Sun', senex: 'Ancient Houses', holdouts: 'Separatist holdouts', warlords: 'Imperial warlord', tion: 'Tion Hegemony', sithlords: 'New Sith Wars', newsith: 'New Sith Wars', resistance: 'Resistance' };
 const facBy = new Map(FACTIONS.map(f => [f.id, f])), facLink = id => { const f = facBy.get(id); return f ? `<button class="ref" data-faction="${esc(id)}">${esc(f.name)}</button>` : esc(id); };
 const sideOf = (s, f) => s.split('; ').some(x => f.re.test(x.replace(/[†*]/g, '').trim()));
 const span = w => w.map(([a, b]) => a === b ? yearName(a) : `${yearName(a)} to ${yearName(b)}`).join(', then ');
@@ -415,7 +415,7 @@ function openFaction(id, c) {
   for (const b of fights) { const other = sideOf(b.s1, f) ? b.s2 : b.s1; for (const g of FACTIONS) if (g !== f && g[c]?.some(([p, q]) => p <= b.y[0] && b.y[0] <= q) && sideOf(other, g)) foes.set(g.id, (foes.get(g.id) || 0) + 1); }
   const rivals = [...foes].sort((a, b) => b[1] - a[1]).slice(0, 5), key = SPOKEN[id] || new RegExp(f.name.replace(/[^\w ]/g, '.'), 'i');
   const heads = EVENTS.filter(e => (e.c === 'B' || e.c === c) && inside(e.y) && (key.test(e.t) || key.test(e.d)));
-  const title = (ARTICLES[id] || f.name) + (c === 'L' && f.C ? '/Legends' : ''), listed = [...fights].sort((a, b) => b.v - a.v).slice(0, 30).sort((a, b) => a.y[0] - b.y[0]);
+  const title = c === 'L' && ARTICLES[id + 'L'] || (ARTICLES[id] || f.name) + (c === 'L' && f.C ? '/Legends' : ''), listed = [...fights].sort((a, b) => b.v - a.v).slice(0, 30).sort((a, b) => a.y[0] - b.y[0]);
   openPanel(`<h2>${esc(f.name)}</h2><div class="sub">${f.local ? 'Regional power' : f.minor ? 'Movement or order' : 'Galactic power'}, ${span(w)}</div>
     ${both ? `<div class="tabs"><button data-ftab="C" data-fid="${id}" aria-pressed="${c === 'C'}"><i class="mk c"></i>Canon</button><button data-ftab="L" data-fid="${id}" aria-pressed="${c === 'L'}"><i class="mk l"></i>Legends</button></div>` : `<p>${tag(c)}</p>`}
     <p>${esc(f.about)}</p>
